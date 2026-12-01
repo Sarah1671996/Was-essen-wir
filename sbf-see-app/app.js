@@ -3,11 +3,12 @@
 /* Zwei Führerscheine in einer App: See oder Binnen. Die Basisfragen 1-72 sind bei beiden gleich (gemeinsamer Lernstand).
    Binnen-Fragen 73-300 haben intern die Nummern 1073-1300, angezeigt wird die amtliche Nummer. */
 const KAT = (() => { try { return localStorage.getItem("sbfsee-kat") === "binnen" ? "binnen" : "see"; } catch (e) { return "see"; } })();
-let SEGELN = false;
-try { SEGELN = localStorage.getItem("sbfsee-segeln") === "1"; } catch (e) {}
+// Binnen: Basisfragen kann man weglassen (wer den SBF-See schon hat, beantwortet sie in der Binnen-Prüfung wohl nicht noch einmal)
+let MITBASIS = false;
+try { MITBASIS = localStorage.getItem("sbfsee-binnen-basis") === "1"; } catch (e) {}
 const ALLQ = DATA.questions.concat(DATA.binnen || []);
 const Q = KAT === "see" ? DATA.questions                // a[0] ist jeweils die richtige Antwort
-  : ALLQ.filter(q => q.section === "Basisfragen" || q.section === "Spezifische Binnen-Fragen" || (SEGELN && q.section === "Segelfragen Binnen"));
+  : ALLQ.filter(q => q.section === "Spezifische Binnen-Fragen" || (MITBASIS && q.section === "Basisfragen"));
 const K = KAT === "see"
   ? { kurz: "SBF-See", name: "Sportbootführerschein See", spez: "See-Fragen", spez1: "See-Frage", kurzSpez: "See", spezLang: "Spezifische See-Fragen", min: 60 }
   : { kurz: "SBF-Binnen", name: "Sportbootführerschein Binnen", spez: "Binnen-Fragen", spez1: "Binnen-Frage", kurzSpez: "Binnen", spezLang: "Spezifische Binnen-Fragen", min: 45 };
@@ -15,12 +16,15 @@ const nr = n => n > 1000 ? n - 1000 : n;              // Anzeige-Nummer wie im a
 const toId = x => KAT === "binnen" && x > 72 ? x + 1000 : x;
 const QN = new Set(Q.map(q => q.n));
 const MAXNR = Math.max(...Q.map(q => nr(q.n)));
-function setKat(k, seg) { try { localStorage.setItem("sbfsee-kat", k); if (seg !== undefined) localStorage.setItem("sbfsee-segeln", seg ? "1" : "0"); } catch (e) {} location.reload(); }
+function setKat(k, basis) { try { localStorage.setItem("sbfsee-kat", k); if (basis !== undefined) localStorage.setItem("sbfsee-binnen-basis", basis ? "1" : "0"); } catch (e) {} location.reload(); }
+// Prüfungsbogen: See immer 7 Basis + 23 See; Binnen 23 Binnen-Fragen, mit Basisfragen 7 + 23
+const EXB = KAT === "see" || MITBASIS ? 7 : 0, EXN = EXB + 23;
+const BOEGEN = KAT === "see" ? DATA.boegen : Object.fromEntries(Object.entries(DATA.boegenBinnen).map(([k, l]) => [k, l.slice(7 - EXB)]));
 const myExams = () => P.exams.filter(e => (e.k || "see") === KAT);
 const IMG = DATA.images;                // id -> data:URI
 const LIGHT = new Set(DATA.lightImages);// Bilder mit hellem Hintergrund
 const byN = new Map(ALLQ.map(q => [q.n, q]));
-const BASIS = Q.filter(q => q.section === "Basisfragen").map(q => q.n);
+const BASIS = DATA.questions.filter(q => q.section === "Basisfragen").map(q => q.n); // auch bei Binnen ohne Basisfragen wählbar
 const SEE = Q.filter(q => q.section !== "Basisfragen").map(q => q.n);   // spezifische Fragen des gewählten Führerscheins
 const SPEZ = Q.filter(q => q.section === K.spezLang).map(q => q.n);       // nur diese kommen im Prüfungsbogen (ohne Segeln)
 const IN_ARTIFACT = !!(window.claude && window.claude.use);
@@ -205,7 +209,7 @@ function parseNums(str) {
     if (r) { let a = +r[1], b = +r[2]; if (a > b) [a, b] = [b, a]; for (let i = a; i <= b; i++) out.push(i); }
     else if (s) out.push(+t); else bad = true;
   }
-  const ok = [...new Set(out)].map(toId).filter(n => QN.has(n));
+  const ok = [...new Set(out)].map(toId).filter(n => QN.has(n) || BASIS.includes(n));
   return { ids: ok, bad: bad || ok.length < new Set(out).size };
 }
 /* Gemeinsame Fragen-Auswahl für Karteikarten, Drucken und Katalog */
@@ -229,7 +233,7 @@ document.addEventListener("click", e => {
   render();
 });
 const POOLS = [["alle", `Alle ${Q.length} Fragen`], ["marks", "Nach Markierung (sicher, mittel, schlecht, unbewertet)"],
-  ["faellig", "Sichere Fragen zum Auffrischen (seit 7 Tagen nicht geübt)"], ["nummern", "Bestimmte Nummern (z. B. 1-10, 22, 30)"], ["basis", `Basisfragen (${BASIS.length})`], ["see", `${SEGELN ? K.spezLang + " und Segelfragen" : K.spezLang} (${SEE.length})`], ["bild", "Fragen mit Bild (Lichter, Zeichen, Signale)"]];
+  ["faellig", "Sichere Fragen zum Auffrischen (seit 7 Tagen nicht geübt)"], ["nummern", "Bestimmte Nummern (z. B. 1-10, 22, 30)"], ["basis", `Basisfragen (${BASIS.length})`], ["see", `${K.spezLang} (${SEE.length})`], ["bild", "Fragen mit Bild (Lichter, Zeichen, Signale)"]];
 function poolFor(key, nums) {
   if (key === "nummern") return parseNums(nums).ids;
   if (key === "basis") return BASIS.slice();
@@ -283,11 +287,11 @@ function meter(pool) {
 }
 function katSwitch() {
   return `<div class="row" style="margin-top:10px;gap:10px"><div class="seg" role="group" aria-label="Führerschein"><button data-kat="see" aria-pressed="${KAT === "see"}">See</button><button data-kat="binnen" aria-pressed="${KAT === "binnen"}">Binnen</button></div>
-    ${KAT === "binnen" ? `<label class="row" style="gap:6px;font-size:.9rem"><input type="checkbox" id="segeln" ${SEGELN ? "checked" : ""}> Segelfragen mitlernen</label>` : ""}</div>
-    <p class="muted" style="margin:6px 0 0;font-size:.85rem">Die 72 Basisfragen sind bei See und Binnen gleich, deine Markierungen gelten für beide.</p>`;
+    ${KAT === "binnen" ? `<label class="row" style="gap:6px;font-size:.9rem"><input type="checkbox" id="mitbasis" ${MITBASIS ? "checked" : ""}> Basisfragen mitlernen und mitprüfen</label>` : ""}</div>
+    <p class="muted" style="margin:6px 0 0;font-size:.85rem">${KAT === "binnen" ? "Binnen unter Motor, ohne Segelfragen. " : ""}Die 72 Basisfragen sind bei See und Binnen gleich, deine Markierungen gelten für beide. Unter „Welche Fragen?“ kannst du jederzeit nur die Basisfragen lernen.</p>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-kat]"); if (b && b.dataset.kat !== KAT) setKat(b.dataset.kat); });
-document.addEventListener("change", e => { if (e.target.id === "segeln") setKat(KAT, e.target.checked); });
+document.addEventListener("change", e => { if (e.target.id === "mitbasis") setKat(KAT, e.target.checked); });
 function vStart(m) {
   const all = counts(Q.map(q => q.n));
   const pct = Math.round(all.g / Q.length * 100);
@@ -317,8 +321,8 @@ function vStart(m) {
         <div class="boxes">${[["g", "sicher"], ["m", "mittel"], ["s", "schlecht"], ["", "offen"]].map(([k, l]) => `<button class="boxlink" data-learn="mk-${k}" ${all[k] ? "" : "disabled"}><b style="color:${k ? MKCOL[k] : "var(--muted)"}">${all[k]}</b><span>${l}</span></button>`).join("")}</div>
         <p class="muted" style="margin:8px 0 0;font-size:.82rem">Antippen, um genau diese Fragen als Karteikarten zu lernen.</p>
         <div style="margin-top:16px;display:grid;gap:10px">
-          <div><div class="row" style="justify-content:space-between;font-size:.88rem;font-weight:700"><span>Basisfragen</span><span class="mono muted">${BASIS.length}</span></div>${meter(BASIS)}</div>
-          <div><div class="row" style="justify-content:space-between;font-size:.88rem;font-weight:700"><span>${K.spezLang}${SEGELN ? " + Segeln" : ""}</span><span class="mono muted">${SEE.length}</span></div>${meter(SEE)}</div>
+          <div><div class="row" style="justify-content:space-between;font-size:.88rem;font-weight:700"><span>Basisfragen${EXB ? "" : " (nicht im Binnen-Bogen)"}</span><span class="mono muted">${BASIS.length}</span></div>${meter(BASIS)}</div>
+          <div><div class="row" style="justify-content:space-between;font-size:.88rem;font-weight:700"><span>${K.spezLang}</span><span class="mono muted">${SEE.length}</span></div>${meter(SEE)}</div>
         </div>
         <div class="legend"><span><i style="background:var(--sb)"></i>sicher</span><span><i style="background:var(--mid)"></i>mittel</span><span><i style="background:var(--bb)"></i>schlecht</span><span><i style="background:var(--line)"></i>noch nicht markiert</span></div>
       </section>
@@ -327,9 +331,9 @@ function vStart(m) {
     ${hardestPanel()}
     ${CAN_FB ? devicePanel() : ""}
     <section class="panel">
-      <div class="row" style="justify-content:space-between"><div><div class="eyebrow">Prüfungssimulation</div><h3 style="margin-top:2px">30 Fragen: 7 Basis + 23 See</h3></div>
+      <div class="row" style="justify-content:space-between"><div><div class="eyebrow">Prüfungssimulation</div><h3 style="margin-top:2px">${EXN} Fragen: ${EXB ? "7 Basis + " : ""}23 ${K.kurzSpez}</h3></div>
       <button class="btn primary" data-go="pruefung">Prüfungsbogen starten</button></div>
-      ${ex.length ? `<ul class="examlist">${ex.map(e => `<li><span>${fmtDate(e.t)}</span><span class="mono">${e.score} / 30</span><span class="pill ${e.pass ? "ok" : "no"}">${e.pass ? "bestanden" : "nicht bestanden"}</span></li>`).join("")}</ul>` : `<p class="muted" style="margin:8px 0 0">Noch keine Prüfung geschrieben.</p>`}
+      ${ex.length ? `<ul class="examlist">${ex.map(e => `<li><span>${fmtDate(e.t)}</span><span class="mono">${e.score} / ${e.n || 30}</span><span class="pill ${e.pass ? "ok" : "no"}">${e.pass ? "bestanden" : "nicht bestanden"}</span></li>`).join("")}</ul>` : `<p class="muted" style="margin:8px 0 0">Noch keine Prüfung geschrieben.</p>`}
     </section>
     <section class="panel" style="display:grid;gap:10px">
       <div class="eyebrow">Lernstand sichern</div>
@@ -759,7 +763,7 @@ function vQuiz(m) {
 /* Multiple-Choice-Frage mit gemischten Antworten */
 function mcQuestion(box, q, onAnswer, onNext) {
   const order = shuffle([0, 1, 2, 3]);
-  box.innerHTML = `<div class="qmeta"><span class="mono">Nr. ${nr(q.n)}</span><span>·</span><span>${esc(q.section)}</span>${markPill(q.n)}</div>
+  box.innerHTML = `<div class="qmeta"><span class="mono">Nr. ${nr(q.n)}</span><span>·</span><span>${esc(q.section)}</span>${markPill(q.n)}${seeBinPill(q.n)}</div>
     <p class="qtext">${esc(q.q)}</p>${imgTag(q)}
     <div class="opts">${order.map((o, i) => `<button class="opt" data-o="${o}"><span class="k">${"ABCD"[i]}</span><span>${esc(q.a[o])}</span></button>`).join("")}</div>
     <div class="row" style="margin-top:16px;justify-content:space-between" hidden id="nextrow"><span class="row" style="gap:8px"><span class="muted" style="font-size:.85rem">Markierung:</span><span id="mbar"></span></span><button class="btn primary" id="next">Weiter</button></div><div id="mnote"></div>`;
@@ -775,11 +779,43 @@ function mcQuestion(box, q, onAnswer, onNext) {
   box.querySelector("#next").onclick = onNext;
 }
 
+/* ---------- See und Binnen: gleiches Thema, andere Regel ----------
+   Paare von Fragen aus beiden Katalogen (Binnen intern 1000 + Nr.). Angezeigt werden die amtlichen richtigen Antworten. */
+const SEEBIN = [
+  { t: "Fünf kurze Töne", b: [1161], s: [140, 139] },
+  { t: "Ein langer Ton", b: [1159], s: [161, 116] },
+  { t: "Vier kurze Töne und das Gefahr- und Warnsignal", b: [1160, 1170], s: [163, 162] },
+  { t: "Gefahr eines Zusammenstoßes: welches Schallsignal?", b: [1168, 1169], s: [139] },
+  { t: "Notsignal mit Schall", b: [1210], s: [281, 279] },
+  { t: "Lichter geschleppter Fahrzeuge", b: [1136, 1178], s: [95, 113] },
+  { t: "Wer weicht aus: Segelboot, Motorboot, Berufsschifffahrt", b: [1140, 1181, 1177], s: [128, 132] },
+  { t: "Fahrwasserseiten und Farben der Tonnen", b: [1097, 1098, 1239], s: [157, 191, 192] },
+  { t: "Geschwindigkeit auf dem Tafelzeichen", b: [1200], s: [176] },
+  { t: "Wasserski", b: [1221], s: [169] },
+  { t: "Wo ist Ankern verboten?", b: [1103], s: [171] }
+].filter(p => p.b.concat(p.s).every(n => byN.has(n)));
+const SEEBIN_N = new Set(SEEBIN.flatMap(p => p.b.concat(p.s)));
+const seeBinPill = n => SEEBIN_N.has(n) ? `<span class="pill no" title="Bei See und Binnen unterschiedlich">⚠ See ≠ Binnen</span>` : "";
+let seeBin = false;
+function vSeeBin(m) {
+  const one = n => { const q = byN.get(n); return `<div style="display:grid;gap:6px"><div class="qmeta"><span class="mono">${n > 1000 ? "Binnen" : n > 72 ? "See" : "Basis"} Nr. ${nr(n)}</span>${markPill(n)}</div>
+    <b>${esc(q.q)}</b>${imgTag(q)}<span style="color:var(--sb);font-weight:700">✓ ${esc(q.a[0])}</span></div>`; };
+  m.innerHTML = `<div class="view">
+    <div class="row" style="justify-content:space-between"><div><div class="eyebrow">Verwechslungsgefahr</div><h2>See und Binnen im Vergleich</h2></div><button class="btn small" id="sbback">Zurück</button></div>
+    <p class="muted" style="margin:0;max-width:70ch">Gleiches Thema, aber andere Regel oder andere Antwort. Lies jeweils beide Seiten. Am besten erst nach der See-Prüfung, wenn du mit Binnen anfängst. Die Liste ist nicht vollständig, die Antworten stammen aus den amtlichen Katalogen.</p>
+    ${SEEBIN.map(p => `<section class="panel" style="display:grid;gap:12px"><h3 style="margin:0">${esc(p.t)}</h3>
+      <div class="grid2"><div style="display:grid;gap:14px;align-content:start"><div class="eyebrow">Binnen</div>${p.b.map(one).join("")}</div>
+      <div style="display:grid;gap:14px;align-content:start"><div class="eyebrow">See</div>${p.s.map(one).join("")}</div></div></section>`).join("")}
+  </div>`;
+  $("#sbback").onclick = () => { seeBin = false; render(); };
+}
+
 /* ---------- Karteikarten ---------- */
 let flashCfg = { pool: "alle", mode: "karte", order: "lernen", nums: "1-10" };
 const flashPool = () => poolFor(flashCfg.pool, flashCfg.nums);
 function vKarten(m) {
   if (similar) return vSimilar(m);
+  if (seeBin) return vSeeBin(m);
   if (pics) return vPics(m);
   if (flash && !flash.done) return vFlash(m);
   const pool = flashPool();
@@ -808,9 +844,13 @@ function vKarten(m) {
       <section class="panel" style="display:grid;gap:10px;align-content:start"><div class="eyebrow">Verwechslungsgefahr</div>
         <p style="margin:0">${SIMILAR_GROUPS.length} Gruppen von Fragen mit gleichen Antworten, direkt nebeneinander (davon ${simGroups().length} noch nicht ganz sicher). So siehst du, woran du sie unterscheidest.</p>
         <div><button class="btn" id="simstart">Ähnliche Fragen vergleichen</button></div></section>
+      <section class="panel" style="display:grid;gap:10px;align-content:start"><div class="eyebrow">See und Binnen</div>
+        <p style="margin:0">${SEEBIN.length} Themen, bei denen See und Binnen verschiedene Antworten haben, z. B. Schallsignale. Beide Seiten nebeneinander.</p>
+        <div><button class="btn" id="sbstart">See und Binnen vergleichen</button></div></section>
     </div>
   </div>`;
   $("#picstart").onclick = startPics;
+  $("#sbstart").onclick = () => { seeBin = true; render(); window.scrollTo(0, 0); };
   $("#simstart").onclick = () => { similar = { i: 0 }; render(); window.scrollTo(0, 0); };
   $("#fpool").onchange = e => { flashCfg.pool = e.target.value; flash = null; render(); };
   $("#forder").onchange = e => { flashCfg.order = e.target.value; };
@@ -833,7 +873,7 @@ function vFlash(m) {
     m.innerHTML = `<div class="view">${head}<section class="panel" id="qbox"></section></div>`;
     mcQuestion($("#qbox"), q, ok => { record(q.n, ok); f.seen++; }, () => { if (mark(q.n) === "g") f.ok++; next(); });
   } else {
-    const meta = `<div class="qmeta"><span class="mono">Nr. ${nr(q.n)}</span><span>·</span><span>${esc(q.section)}</span>${markPill(q.n)}</div>`;
+    const meta = `<div class="qmeta"><span class="mono">Nr. ${nr(q.n)}</span><span>·</span><span>${esc(q.section)}</span>${markPill(q.n)}${seeBinPill(q.n)}</div>`;
     m.innerHTML = `<div class="view">${head}
       <div class="cardwrap"><div class="card" id="card" tabindex="0" role="button" aria-label="Karte umdrehen">
         <div class="face front">${meta}<p class="qtext">${esc(q.q)}</p>${imgTag(q)}<div class="hint">Antippen oder Leertaste zum Umdrehen</div></div>
@@ -858,48 +898,49 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---------- Prüfung ---------- */
-function newExamIds() { return shuffle(BASIS).slice(0, 7).concat(shuffle(SPEZ).slice(0, 23)); }
+function newExamIds() { return shuffle(BASIS).slice(0, EXB).concat(shuffle(SPEZ).slice(0, 23)); }
 function vPruefung(m) {
   if (!exam) {
     const ex = myExams().slice().reverse();
     m.innerHTML = `<div class="view">
       <div><div class="eyebrow">Wie in der theoretischen Prüfung</div><h2>Prüfungsbogen</h2></div>
       <section class="panel" style="display:grid;gap:12px">
-        <p style="margin:0;max-width:62ch">Ein Bogen mit <b>30 Fragen</b>: 7 Basisfragen und 23 spezifische ${K.spez}, zufällig gezogen. Du hast <b>${K.min} Minuten</b>. Bestanden ist der Bogen mit mindestens <b>5 von 7 Basisfragen</b> und <b>18 von 23 ${K.spez}</b>. Erst nach dem Abgeben siehst du, was richtig war.</p>
+        <p style="margin:0;max-width:62ch">Ein Bogen mit <b>${EXN} Fragen</b>: ${EXB ? "7 Basisfragen und " : ""}23 spezifische ${K.spez}, zufällig gezogen. Du hast <b>${K.min} Minuten</b>. Bestanden ist der Bogen mit mindestens ${EXB ? "<b>5 von 7 Basisfragen</b> und " : ""}<b>18 von 23 ${K.spez}</b>. Erst nach dem Abgeben siehst du, was richtig war.</p>
         <div class="row"><button class="btn primary" id="estart">Zufälligen Bogen beginnen</button><button class="btn" id="eprint">Zufälligen Bogen ausdrucken</button></div>
       </section>
-      ${KAT === "see" ? `<section class="panel" style="display:grid;gap:12px">
-        <div class="eyebrow">Die 15 offiziellen Prüfungsbögen</div>
+      <section class="panel" style="display:grid;gap:12px">
+        <div class="eyebrow">Die 15 offiziellen Prüfungsbögen${KAT === "binnen" ? (EXB ? " (Binnen unter Motor)" : " (nur die 23 Binnen-Fragen)") : ""}</div>
         <p class="muted" style="margin:0">In der Prüfung bekommst du einen dieser Bögen. Grün = schon bestanden, rot = zuletzt nicht bestanden.</p>
-        <div class="bogengrid">${Object.keys(DATA.boegen).map(k => { const last = P.exams.filter(e => e.b === +k).at(-1), best = Math.max(-1, ...P.exams.filter(e => e.b === +k && e.pass).map(e => e.score));
-          return `<button class="bogenbtn ${best >= 0 ? "ok" : last ? "no" : ""}" data-bogen="${k}"><b>Bogen ${k}</b><span>${best >= 0 ? best + " / 30 ✓" : last ? last.score + " / 30" : "noch offen"}</span></button>`; }).join("")}</div>
-        <div class="row" style="align-items:end"><label class="field">Bogen ausdrucken<select id="eprintnr">${Object.keys(DATA.boegen).map(k => `<option value="${k}">Bogen ${k}</option>`).join("")}</select></label><button class="btn" id="eprintoff">Zum Drucken</button></div>
-      </section>` : `<section class="panel"><p class="muted" style="margin:0">Für Binnen sind die offiziellen Prüfungsbögen noch nicht in der App, die zufälligen Bögen sind genauso aufgebaut. Hast du schon den SBF-See, entfallen bei Binnen wahrscheinlich die Basisfragen: Dann zählen nur die 23 Binnen-Fragen (18 nötig). Frag bei der Anmeldung nach.</p></section>`}
+        <div class="bogengrid">${Object.keys(BOEGEN).map(k => { const last = myExams().filter(e => e.b === +k).at(-1), best = Math.max(-1, ...myExams().filter(e => e.b === +k && e.pass).map(e => e.score));
+          return `<button class="bogenbtn ${best >= 0 ? "ok" : last ? "no" : ""}" data-bogen="${k}"><b>Bogen ${k}</b><span>${best >= 0 ? best + " / " + EXN + " ✓" : last ? last.score + " / " + EXN : "noch offen"}</span></button>`; }).join("")}</div>
+        <div class="row" style="align-items:end"><label class="field">Bogen ausdrucken<select id="eprintnr">${Object.keys(BOEGEN).map(k => `<option value="${k}">Bogen ${k}</option>`).join("")}</select></label><button class="btn" id="eprintoff">Zum Drucken</button></div>
+        ${KAT === "binnen" ? `<p class="muted" style="margin:0;font-size:.85rem">Die Segelfragen der Bögen sind weggelassen. ${EXB ? "" : "Die Basisfragen auch, weil du sie mit dem SBF-See wahrscheinlich nicht noch einmal beantworten musst. Frag bei der Anmeldung nach. Auf der Startseite kannst du sie wieder dazunehmen."}</p>` : ""}
+      </section>
       <section class="panel"><div class="eyebrow">Bisherige Bögen</div>
-        ${ex.length ? `<ul class="examlist">${ex.map(e => `<li><span>${fmtDate(e.t)}${e.b ? " · Bogen " + e.b : ""}</span><span class="mono">${e.score} / 30 · Basis ${e.basis}/7</span><span class="pill ${e.pass ? "ok" : "no"}">${e.pass ? "bestanden" : "nicht bestanden"}</span></li>`).join("")}</ul>` : `<p class="muted" style="margin:8px 0 0">Noch keine Prüfung geschrieben.</p>`}
+        ${ex.length ? `<ul class="examlist">${ex.map(e => `<li><span>${fmtDate(e.t)}${e.b ? " · Bogen " + e.b : ""}</span><span class="mono">${e.score} / ${e.n || 30}${(e.n || 30) === 30 ? " · Basis " + e.basis + "/7" : ""}</span><span class="pill ${e.pass ? "ok" : "no"}">${e.pass ? "bestanden" : "nicht bestanden"}</span></li>`).join("")}</ul>` : `<p class="muted" style="margin:8px 0 0">Noch keine Prüfung geschrieben.</p>`}
       </section></div>`;
     $("#estart").onclick = () => { exam = { ids: newExamIds(), ans: {}, start: Date.now(), done: false }; exam.order = Object.fromEntries(exam.ids.map(n => [n, shuffle([0, 1, 2, 3])])); confirmSubmit = false; render(); };
     $("#eprint").onclick = () => { printCfg.src = "pruefung"; printCfg.kind = "bogen"; printItems = null; go("drucken"); };
-    m.querySelectorAll("[data-bogen]").forEach(b => b.onclick = () => { const k = +b.dataset.bogen; exam = { ids: DATA.boegen[k].slice(), bogen: k, ans: {}, start: Date.now(), done: false }; exam.order = Object.fromEntries(exam.ids.map(n => [n, shuffle([0, 1, 2, 3])])); confirmSubmit = false; render(); window.scrollTo(0, 0); });
-    if ($("#eprintoff")) $("#eprintoff").onclick = () => { printCfg.src = "offiziell"; printCfg.bogen = $("#eprintnr").value; printCfg.kind = "bogen"; printItems = null; go("drucken"); };
+    m.querySelectorAll("[data-bogen]").forEach(b => b.onclick = () => { const k = +b.dataset.bogen; exam = { ids: BOEGEN[k].slice(), bogen: k, ans: {}, start: Date.now(), done: false }; exam.order = Object.fromEntries(exam.ids.map(n => [n, shuffle([0, 1, 2, 3])])); confirmSubmit = false; render(); window.scrollTo(0, 0); });
+    $("#eprintoff").onclick = () => { printCfg.src = "offiziell"; printCfg.bogen = $("#eprintnr").value; printCfg.kind = "bogen"; printItems = null; go("drucken"); };
     return;
   }
   const e = exam;
   const answered = Object.keys(e.ans).length;
   const correct = e.ids.filter(n => e.ans[n] === 0).length;
-  const basisOk = e.ids.slice(0, 7).filter(n => e.ans[n] === 0).length;
+  const basisOk = e.ids.slice(0, EXB).filter(n => e.ans[n] === 0).length;
   m.innerHTML = `<div class="view">
     ${e.done ? `<section class="panel result">
-        <div><div class="eyebrow">Ergebnis</div><div class="big mono">${correct} / 30</div></div>
+        <div><div class="eyebrow">Ergebnis</div><div class="big mono">${correct} / ${EXN}</div></div>
         <div style="display:grid;gap:6px"><span class="pill ${e.pass ? "ok" : "no"}" style="font-size:1rem;justify-self:start">${e.pass ? "Bestanden" : "Nicht bestanden"}</span>
-        <span class="muted">Basis ${basisOk} von 7 (nötig 5) · ${K.kurzSpez} ${correct - basisOk} von 23 (nötig 18) · ${Math.round((e.end - e.start) / 60000)} Minuten</span></div>
-        <div class="row" style="margin-left:auto"><button class="btn" id="eclose">Schließen</button>${correct < 30 ? `<button class="btn" id="ewrong">${30 - correct} falsche in den Lernstapel</button>` : ""}<button class="btn primary" id="eagain">Neuer Bogen</button></div>
+        <span class="muted">${EXB ? `Basis ${basisOk} von 7 (nötig 5) · ` : ""}${K.kurzSpez} ${correct - basisOk} von 23 (nötig 18) · ${Math.round((e.end - e.start) / 60000)} Minuten</span></div>
+        <div class="row" style="margin-left:auto"><button class="btn" id="eclose">Schließen</button>${correct < EXN ? `<button class="btn" id="ewrong">${EXN - correct} falsche in den Lernstapel</button>` : ""}<button class="btn primary" id="eagain">Neuer Bogen</button></div>
       </section>`
-      : `<div class="stickyexam">${e.bogen ? `<span class="pill n">Bogen ${e.bogen}</span>` : ""}<b class="mono">${answered} / 30 beantwortet</b><span class="muted mono" id="clock"></span><span style="margin-left:auto"></span><button class="btn small" id="ecancel">Abbrechen</button><button class="btn primary small" id="esubmit">Abgeben</button></div>
-         ${confirmSubmit ? `<section class="panel confirm row" style="justify-content:space-between"><span>${answered < 30 ? `<b>${30 - answered} Fragen</b> sind noch offen. ` : ""}Bogen jetzt abgeben?</span><span class="row"><button class="btn small" id="cno">Weiter bearbeiten</button><button class="btn primary small" id="cyes">Ja, abgeben</button></span></section>` : ""}`}
+      : `<div class="stickyexam">${e.bogen ? `<span class="pill n">Bogen ${e.bogen}</span>` : ""}<b class="mono">${answered} / ${EXN} beantwortet</b><span class="muted mono" id="clock"></span><span style="margin-left:auto"></span><button class="btn small" id="ecancel">Abbrechen</button><button class="btn primary small" id="esubmit">Abgeben</button></div>
+         ${confirmSubmit ? `<section class="panel confirm row" style="justify-content:space-between"><span>${answered < EXN ? `<b>${EXN - answered} Fragen</b> sind noch offen. ` : ""}Bogen jetzt abgeben?</span><span class="row"><button class="btn small" id="cno">Weiter bearbeiten</button><button class="btn primary small" id="cyes">Ja, abgeben</button></span></section>` : ""}`}
     <section class="panel" style="display:grid;gap:22px">
       ${e.ids.map((n, idx) => { const q = byN.get(n); return `<div class="examq" id="eq${n}">
-        <div class="qmeta"><span class="mono">Frage ${idx + 1}</span><span>·</span><span>${idx < 7 ? "Basisfrage" : K.spez1}</span><span>·</span><span class="mono">Nr. ${nr(n)}</span>${e.done ? `<span class="pill ${e.ans[n] === 0 ? "ok" : "no"}">${e.ans[n] === 0 ? "richtig" : e.ans[n] === undefined ? "offen" : "falsch"}</span>` : ""}</div>
+        <div class="qmeta"><span class="mono">Frage ${idx + 1}</span><span>·</span><span>${idx < EXB ? "Basisfrage" : K.spez1}</span><span>·</span><span class="mono">Nr. ${nr(n)}</span>${e.done ? `<span class="pill ${e.ans[n] === 0 ? "ok" : "no"}">${e.ans[n] === 0 ? "richtig" : e.ans[n] === undefined ? "offen" : "falsch"}</span>` : ""}</div>
         <p class="qtext">${esc(q.q)}</p>${imgTag(q)}
         <div class="opts">${e.order[n].map((o, i) => { let c = ""; if (e.done) { if (o === 0) c = "right"; else if (e.ans[n] === o) c = "wrong"; } else if (e.ans[n] === o) c = "sel";
           return `<button class="opt ${c}" data-n="${n}" data-o="${o}" ${e.done ? "disabled" : ""}><span class="k">${"ABCD"[i]}</span><span>${esc(q.a[o])}</span></button>`; }).join("")}</div>${e.done ? `<div style="margin-top:6px">${markBar(n)}</div>${noteBox(n)}` : ""}</div>`; }).join("")}
@@ -918,7 +959,7 @@ function vPruefung(m) {
   m.querySelectorAll(".opt").forEach(b => b.onclick = () => {
     e.ans[b.dataset.n] = +b.dataset.o;
     b.parentNode.querySelectorAll(".opt").forEach(x => x.classList.toggle("sel", x === b));
-    m.querySelector(".stickyexam b").textContent = Object.keys(e.ans).length + " / 30 beantwortet";
+    m.querySelector(".stickyexam b").textContent = Object.keys(e.ans).length + " / " + EXN + " beantwortet";
   });
   const ask = () => { confirmSubmit = true; const y = window.scrollY; render(); window.scrollTo(0, Math.min(y, 0)); };
   $("#esubmit").onclick = ask; $("#esubmit2").onclick = ask;
@@ -928,11 +969,11 @@ function vPruefung(m) {
     $("#cyes").onclick = () => {
       e.done = true; e.end = Date.now();
       const sc = e.ids.filter(n => e.ans[n] === 0).length;
-      // Bestanden: mindestens 5 von 7 Basisfragen und 18 von 23 See-Fragen
-      const basis = e.ids.slice(0, 7).filter(n => e.ans[n] === 0).length, see = sc - basis;
-      e.pass = basis >= 5 && see >= 18;
+      // Bestanden: mindestens 5 von 7 Basisfragen (falls im Bogen) und 18 von 23 spezifischen Fragen
+      const basis = e.ids.slice(0, EXB).filter(n => e.ans[n] === 0).length, see = sc - basis;
+      e.pass = (!EXB || basis >= 5) && see >= 18;
       for (const n of e.ids) record(n, e.ans[n] === 0);
-      P.exams = P.exams.concat([Object.assign({ t: e.end, score: sc, basis, see, pass: e.pass, b: e.bogen || 0 }, KAT === "see" ? {} : { k: KAT })]).slice(-30);
+      P.exams = P.exams.concat([Object.assign({ t: e.end, score: sc, basis, see, pass: e.pass, b: e.bogen || 0 }, KAT === "see" ? {} : { k: KAT, n: EXN })]).slice(-30);
       save(); confirmSubmit = false; render(); window.scrollTo(0, 0);
     };
   }
@@ -953,7 +994,7 @@ function buildPrintItems() {
   const c = printCfg; let ids;
   if (c.src === "tag") ids = ensureDaily().ids.slice();
   else if (c.src === "pruefung") ids = newExamIds();
-  else if (c.src === "offiziell") ids = DATA.boegen[c.bogen || 1].slice();
+  else if (c.src === "offiziell") ids = BOEGEN[c.bogen || 1].slice();
   else {
     ids = poolFor(c.src, c.nums);
     if (c.count !== "alle" && ids.length > +c.count) ids = shuffle(ids).slice(0, +c.count);
@@ -961,9 +1002,9 @@ function buildPrintItems() {
   if (c.src !== "pruefung" && c.src !== "offiziell") ids.sort((a, b) => a - b);
   printItems = ids.map(n => ({ q: byN.get(n), order: shuffle([0, 1, 2, 3]) }));
 }
-const SRC = [["tag", "Mein Lernstapel (Tagesfragen)"], ["pruefung", `Zufälliger Prüfungsbogen (7 Basis + 23 ${K.kurzSpez})`]].concat(KAT === "see" ? [["offiziell", "Offizieller Prüfungsbogen 1–15"]] : []).concat(POOLS);
+const SRC = [["tag", "Mein Lernstapel (Tagesfragen)"], ["pruefung", `Zufälliger Prüfungsbogen (${EXB ? "7 Basis + " : ""}23 ${K.kurzSpez})`], ["offiziell", "Offizieller Prüfungsbogen 1–15"]].concat(POOLS);
 function printTitle() {
-  return printCfg.kind === "bogen" ? (printCfg.src === "offiziell" ? "Prüfungsbogen " + (printCfg.bogen || 1) + " von 15 · SBF-See" : printCfg.src === "pruefung" ? "Prüfungsbogen " + K.kurz : "Übungsbogen " + K.kurz) : "Lernblatt " + K.kurz;
+  return printCfg.kind === "bogen" ? (printCfg.src === "offiziell" ? "Prüfungsbogen " + (printCfg.bogen || 1) + " von 15 · " + K.kurz : printCfg.src === "pruefung" ? "Prüfungsbogen " + K.kurz : "Übungsbogen " + K.kurz) : "Lernblatt " + K.kurz;
 }
 function vDrucken(m) {
   if (!printItems) buildPrintItems();
@@ -976,7 +1017,7 @@ function vDrucken(m) {
       <div class="row" style="gap:16px;align-items:end">
         <label class="field">Fragen
           <select id="psrc">${SRC.map(([k, l]) => `<option value="${k}" ${c.src === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        ${c.src === "offiziell" ? `<label class="field">Bogen<select id="pbogen">${Object.keys(DATA.boegen).map(k => `<option value="${k}" ${String(c.bogen || 1) === k ? "selected" : ""}>Bogen ${k}</option>`).join("")}</select></label>` : ""}
+        ${c.src === "offiziell" ? `<label class="field">Bogen<select id="pbogen">${Object.keys(BOEGEN).map(k => `<option value="${k}" ${String(c.bogen || 1) === k ? "selected" : ""}>Bogen ${k}</option>`).join("")}</select></label>` : ""}
         ${c.src === "marks" ? `<div style="flex:1 1 100%">${markChips()}</div>` : ""}
         ${c.src === "nummern" ? `<label class="field" style="flex:1 1 220px">Nummern<input type="text" id="pnums" inputmode="numeric" value="${esc(c.nums)}" placeholder="z. B. 1-10, 22, 30, 32"></label>` : ""}
         ${needCount ? `<label class="field">Anzahl<select id="pcount">${["alle", "5", "10", "15", "20", "30", "40"].map(n => `<option value="${n}" ${n === c.count ? "selected" : ""}>${n === "alle" ? "alle (" + poolSize + ")" : n + " zufällig"}</option>`).join("")}</select></label>` : ""}
@@ -1067,7 +1108,7 @@ async function makePdf(items, kind, title, fname) {
     const cols = 5, cw = W / cols;
     items.forEach((it, i) => { const r = Math.floor(i / cols), c = i % cols; doc.text(`${i + 1}.  ${"ABCD"[it.order.indexOf(0)]}   (Nr. ${nr(it.q.n)})`, M + c * cw, y + r * 6.5); });
     y += Math.ceil(items.length / cols) * 6.5 + 4;
-    if (items.length === 30) { doc.setFontSize(9); doc.setTextColor(90); doc.text((printCfg.src === "pruefung" || printCfg.src === "offiziell") && kind === "bogen" ? "Bestanden mit mindestens 5 von 7 Basisfragen (Nr. 1-7) und 18 von 23 " + K.spez + " (Nr. 8-30)." : "", M, y); doc.setTextColor(0); }
+    if (items.length === EXN) { doc.setFontSize(9); doc.setTextColor(90); doc.text((printCfg.src === "pruefung" || printCfg.src === "offiziell") && kind === "bogen" ? (EXB ? "Bestanden mit mindestens 5 von 7 Basisfragen (Nr. 1-7) und 18 von 23 " + K.spez + " (Nr. 8-30)." : "Bestanden mit mindestens 18 von 23 " + K.spez + ".") : "", M, y); doc.setTextColor(0); }
   }
   const n = doc.getNumberOfPages();
   for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFontSize(8); doc.setTextColor(120); doc.text(`Seite ${p} von ${n}`, PW / 2, PH - 8, { align: "center" }); doc.setTextColor(0); }
