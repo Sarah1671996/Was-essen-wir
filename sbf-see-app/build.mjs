@@ -8,13 +8,14 @@ const read = p => fs.readFileSync(new URL(p, here));
 const write = (p, s) => fs.writeFileSync(new URL(p, here), s);
 
 const questions = JSON.parse(read("quelle/daten/fragen.json"));
+const binnen = JSON.parse(read("quelle/daten/binnen.json")); // Binnen-Fragen 73-300 als Nr. 1073-1300 (Basisfragen 1-72 sind bei See und Binnen gleich)
 const lightImages = JSON.parse(read("quelle/daten/hell.json"));
 const images = {};
-for (const id of new Set(questions.flatMap(q => q.img)))
+for (const id of new Set(questions.concat(binnen).flatMap(q => q.img)))
   images[id] = "data:image/png;base64," + read(`quelle/daten/bilder/${id}.png`).toString("base64");
 const boegen = JSON.parse(read("quelle/daten/boegen.json"));
 const navigation = JSON.parse(read("quelle/daten/navigation.json"));
-const data = "const DATA = " + JSON.stringify({ questions, images, lightImages, boegen, navigation }) + ";";
+const data = "const DATA = " + JSON.stringify({ questions, binnen, images, lightImages, boegen, navigation }) + ";";
 
 const src = read("quelle/app.html").toString().replace(/\r\n/g, "\n"); // Windows-Zeilenenden (git autocrlf) vereinheitlichen
 const DATA_TAG = "<script>\n/*__DATA__*/\n</script>";
