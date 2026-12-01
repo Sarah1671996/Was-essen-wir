@@ -25,6 +25,21 @@ export function weekOf(ms = Date.now()) {
   return { key: `${year}-W${String(week).padStart(2, "0")}`, year, week, monday };
 }
 
+// Montag (UTC-Mitternacht) zu einem Wochenschlüssel wie "2026-W45"
+function mondayOfKey(key) {
+  const [y, w] = key.split("-W").map(Number);
+  const jan4 = Date.UTC(y, 0, 4);
+  return jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * DAY + (w - 1) * 7 * DAY;
+}
+// Wochenschlüssel n Wochen nach wk
+export function weekPlus(n, wk = weekOf()) {
+  return weekOf(wk.monday + n * 7 * DAY + DAY / 2).key;
+}
+// Wie viele Wochen liegt der Wochenschlüssel key nach wk?
+export function weeksUntil(key, wk = weekOf()) {
+  return Math.round((mondayOfKey(key) - wk.monday) / (7 * DAY));
+}
+
 export function weeksBetween(a, b) {
   return Math.round((b.monday - a.monday) / (7 * DAY));
 }
@@ -35,17 +50,22 @@ export function responsibleFor(config, wk = weekOf()) {
 }
 
 // Zustand einer Aufgabe in der Woche wk:
-// "due" fällig, "done" diese Woche erledigt, "skipped" auf nächste Woche verschoben,
+// "due" fällig, "done" diese Woche erledigt, "skipped" auf eine spätere Woche verschoben (in = Wochen bis dahin),
 // "later" erst später fällig (dann in = Wochen bis fällig), "none" einmalige Aufgabe einer anderen Woche
 export function choreState(c, wk = weekOf()) {
   const doneWk = c.lastDone ? weekOf(c.lastDone) : null;
   const doneThisWeek = doneWk && doneWk.key === wk.key;
   if (!c.every) {
+    // einmalige Aufgabe: verschieben ändert einfach c.week
+    if (c.week > wk.key) return { state: "skipped", in: weeksUntil(c.week, wk) };
     if (c.week !== wk.key) return { state: "none" };
     return { state: doneThisWeek ? "done" : "due" };
   }
   if (doneThisWeek) return { state: "done" };
   if (c.skipWeek === wk.key) return { state: "skipped", in: 1 };
+  // regelmäßige Aufgabe: postpone = Woche, in der sie wieder fällig wird
+  if (c.postpone && c.postpone > wk.key) return { state: "skipped", in: weeksUntil(c.postpone, wk) };
+  if (c.postpone === wk.key) return { state: "due" };
   if (!doneWk) return { state: "due" };
   const diff = weeksBetween(doneWk, wk);
   return diff >= c.every ? { state: "due" } : { state: "later", in: c.every - diff };

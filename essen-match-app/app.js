@@ -1,6 +1,6 @@
 import { createStore, hasFirebase, randomCode } from "./store.js";
 import { STARTER_DISHES } from "./starter-dishes.js";
-import { weekOf, choreState, responsibleFor, rhythmText } from "./cleaning-logic.js";
+import { weekOf, weekPlus, choreState, responsibleFor, rhythmText } from "./cleaning-logic.js";
 import { vapidKey } from "./firebase-config.js";
 
 // Die Beispielgerichte der ersten Version. Sie werden beim Übernehmen der neuen Liste entfernt.
@@ -1307,26 +1307,47 @@ function choreRow(x, wk) {
   let sub = rhythmText(c.every);
   if (state === "done") sub += ` · erledigt von ${memberName(c.doneBy) === "Du" ? "dir" : memberName(c.doneBy)}`;
   else if (c.lastDone && c.every) sub += ` · zuletzt ${fmtDate(c.lastDone)}`;
-  if (state === "skipped") sub += " · auf nächste Woche verschoben";
+  if (state === "skipped") sub = (c.every ? sub : "einmalig") + " · verschoben";
   txt.append(el("div", "t", c.title), el("div", "s", sub));
   txt.onclick = () => openChore(c);
   r.appendChild(txt);
-  if (state === "later") r.appendChild(el("span", "later-in", x.in === 1 ? "nächste Woche" : `in ${x.in} Wochen`));
-  if (state === "due" && c.every) {
+  if (state === "later" || state === "skipped") r.appendChild(el("span", "later-in", x.in === 1 ? "nächste Woche" : `in ${x.in} Wochen`));
+  if (state === "due") {
     const skip = el("button", "iconbtn", "⏭");
-    skip.title = "Auf nächste Woche verschieben";
-    skip.setAttribute("aria-label", "Auf nächste Woche verschieben");
-    skip.onclick = () => room.update("chores", c.id, { skipWeek: wk.key }).catch(() => toast("Konnte nicht speichern"));
+    skip.title = "Verschieben";
+    skip.setAttribute("aria-label", "Auf eine spätere Woche verschieben");
+    skip.onclick = () => showPostpone(r, c, wk);
     r.appendChild(skip);
   }
   if (state === "skipped") {
     const back = el("button", "iconbtn", "↩");
     back.title = "Doch diese Woche";
     back.setAttribute("aria-label", "Doch diese Woche erledigen");
-    back.onclick = () => room.update("chores", c.id, { skipWeek: null }).catch(() => toast("Konnte nicht speichern"));
+    back.onclick = () => room.update("chores", c.id, c.every ? { skipWeek: null, postpone: null } : { week: wk.key })
+      .catch(() => toast("Konnte nicht speichern"));
     r.appendChild(back);
   }
   return r;
+}
+// Auswahl, um wie viele Wochen eine fällige Aufgabe verschoben wird
+function showPostpone(r, c, wk) {
+  r.textContent = "";
+  const head = el("div", "txt");
+  head.appendChild(el("div", "t", `„${c.title}“ verschieben auf …`));
+  r.appendChild(head);
+  const acts = el("div", "postpone");
+  [[1, "nächste Woche"], [2, "in 2 Wochen"], [3, "in 3 Wochen"], [4, "in 4 Wochen"]].forEach(([n, label]) => {
+    const target = weekPlus(n, wk);
+    const b = el("button", "btn mini", `${label} (KW ${Number(target.split("-W")[1])})`);
+    b.onclick = () => room.update("chores", c.id, c.every ? { postpone: target, skipWeek: null } : { week: target })
+      .then(() => toast(`„${c.title}“ verschoben`))
+      .catch(() => { toast("Konnte nicht speichern"); renderCleaning(); });
+    acts.appendChild(b);
+  });
+  const cancel = el("button", "btn mini ghost", "Abbrechen");
+  cancel.onclick = () => renderCleaning();
+  acts.appendChild(cancel);
+  r.appendChild(acts);
 }
 $("#choreForm").addEventListener("submit", async e => {
   e.preventDefault();

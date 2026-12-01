@@ -211,6 +211,8 @@ select {
 .duty .who-big { font: 800 1.35rem/1.2 var(--display); text-wrap: balance; }
 .duty .kw { font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
 .duty.mine { border-color: var(--basil); }
+.row:has(.postpone) { flex-wrap: wrap; }
+.postpone { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .row .later-in { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 .toggle { display: flex; align-items: center; gap: 10px; font-size: .92rem; color: var(--ink); font-weight: 500; }
 .toggle input { width: 20px; height: 20px; accent-color: var(--basil); flex: none; }
