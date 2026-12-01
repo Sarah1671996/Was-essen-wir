@@ -197,7 +197,7 @@ service cloud.firestore {
         && (!("nav" in l()) || (l().nav is map && l().nav.size() <= 20))
         && (!("notes" in l()) || (l().notes is map && l().notes.size() <= 300))
         && (!("days" in l()) || (l().days is map && l().days.size() <= 400))
-        && l().c is map && l().c.size() <= 300
+        && l().c is map && l().c.size() <= 650
         && (!("exams" in l()) || (l().exams is list && l().exams.size() <= 30))
         && (!("daily" in l()) || l().daily == null
             || (l().daily is map && l().daily.keys().hasOnly(["date", "ids", "res", "t"])
