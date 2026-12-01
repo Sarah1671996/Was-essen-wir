@@ -49,6 +49,8 @@ nav.tabs button:hover{opacity:1}
 nav.tabs button[aria-current="page"]{opacity:1;background:color-mix(in srgb,var(--hdr-ink) 16%,transparent)}
 nav.tabs svg{width:18px;height:18px}
 .sync{font-size:.75rem;opacity:.7;white-space:nowrap}
+.katseg{flex:none}.katseg button{padding:4px 10px;font-size:.8rem}
+@media (max-width:760px){#brandname{display:none}}
 @media (min-width:761px){.sync{display:none}}
 @media (max-width:760px){
   nav.tabs{position:fixed;left:0;right:0;bottom:0;margin:0;background:var(--surface);color:var(--ink);border-top:1px solid var(--line);
@@ -344,6 +346,7 @@ nav.tabs .ts{display:none}
       <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 9v19M9 14h14M5 19c1 6 6 9 11 9s10-3 11-9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
       <span id="brandname">SBF-See Trainer</span>
     </div>
+    <div class="seg katseg" role="group" aria-label="Führerschein"><button data-kat="see">See</button><button data-kat="binnen">Binnen</button></div>
     <nav class="tabs" id="tabs" aria-label="Bereiche"></nav>
     <span class="sync" id="sync" title="Speicherort deines Lernstands"></span>
   </div>
@@ -615,6 +618,7 @@ const ICONS = {
 };
 const VIEWS = [["start", "Übersicht", "Start"], ["tag", "Tagesfragen", "Heute"], ["karten", "Karteikarten", "Karten"], ["pruefung", "Prüfung", "Prüfung"], ["nav", "Navigation", "Navi"], ["praxis", "Praxis", "Praxis"], ["drucken", "Drucken", "Druck"], ["katalog", "Katalog", "Katalog"]].filter(v => KAT === "see" || v[0] !== "nav");
 if (KAT === "binnen") { document.title = "SBF-Binnen Trainer"; $("#brandname").textContent = "SBF-Binnen Trainer"; }
+document.querySelectorAll(".katseg [data-kat]").forEach(b => b.setAttribute("aria-pressed", b.dataset.kat === KAT));
 let view = (location.hash || "").slice(1);
 if (!VIEWS.some(v => v[0] === view)) view = "start";
 function go(v) { view = v; try { history.replaceState(null, "", "#" + v); } catch (e) {} render(); window.scrollTo(0, 0); }

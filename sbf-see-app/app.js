@@ -259,6 +259,7 @@ const ICONS = {
 };
 const VIEWS = [["start", "Übersicht", "Start"], ["tag", "Tagesfragen", "Heute"], ["karten", "Karteikarten", "Karten"], ["pruefung", "Prüfung", "Prüfung"], ["nav", "Navigation", "Navi"], ["praxis", "Praxis", "Praxis"], ["drucken", "Drucken", "Druck"], ["katalog", "Katalog", "Katalog"]].filter(v => KAT === "see" || v[0] !== "nav");
 if (KAT === "binnen") { document.title = "SBF-Binnen Trainer"; $("#brandname").textContent = "SBF-Binnen Trainer"; }
+document.querySelectorAll(".katseg [data-kat]").forEach(b => b.setAttribute("aria-pressed", b.dataset.kat === KAT));
 let view = (location.hash || "").slice(1);
 if (!VIEWS.some(v => v[0] === view)) view = "start";
 function go(v) { view = v; try { history.replaceState(null, "", "#" + v); } catch (e) {} render(); window.scrollTo(0, 0); }
