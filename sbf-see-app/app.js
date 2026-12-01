@@ -783,30 +783,49 @@ function mcQuestion(box, q, onAnswer, onNext) {
 /* ---------- See und Binnen: gleiches Thema, andere Regel ----------
    Paare von Fragen aus beiden Katalogen (Binnen intern 1000 + Nr.). Angezeigt werden die amtlichen richtigen Antworten. */
 const SEEBIN = [
+  // Verwechslungsgefahr: andere Regel oder andere Antwort
   { t: "Fünf kurze Töne", b: [1161], s: [140, 139] },
   { t: "Ein langer Ton", b: [1159], s: [161, 116] },
-  { t: "Vier kurze Töne und das Gefahr- und Warnsignal", b: [1160, 1170], s: [163, 162] },
-  { t: "Gefahr eines Zusammenstoßes: welches Schallsignal?", b: [1168, 1169], s: [139] },
-  { t: "Notsignal mit Schall", b: [1210], s: [281, 279] },
+  { t: "Gefahr eines Zusammenstoßes: Schallsignal", b: [1168, 1169], s: [162, 163, 164] },
+  { t: "Manövrierunfähig: Schallsignal, Lichter, Zeichen", b: [1160, 1170, 1250, 1251], s: [100, 99, 118] },
+  { t: "Notsignale", b: [1210, 1211], s: [281, 279, 283] },
   { t: "Lichter geschleppter Fahrzeuge", b: [1136, 1178], s: [95, 113] },
+  { t: "Schleppverband: Sichtzeichen", b: [1121, 1122], s: [96] },
+  { t: "Stillliegen und vor Anker: Lichter", b: [1105, 1104], s: [114, 115] },
+  { t: "Festgefahren oder Grundsitzer", b: [1147, 1148], s: [105, 106] },
+  { t: "Gefährliche Güter", b: [1126, 1127], s: [151] },
   { t: "Wer weicht aus: Segelboot, Motorboot, Berufsschifffahrt", b: [1140, 1181, 1177], s: [128, 132] },
   { t: "Fahrwasserseiten und Farben der Tonnen", b: [1097, 1098, 1239], s: [157, 191, 192] },
   { t: "Geschwindigkeit auf dem Tafelzeichen", b: [1200], s: [176] },
-  { t: "Wasserski", b: [1221], s: [169] },
-  { t: "Wo ist Ankern verboten?", b: [1103], s: [171] }
+  { t: "Unsichtiges Wetter, Nebel", b: [1207, 1205], s: [271, 84] },
+  { t: "Wasserski und Wassermotorrad", b: [1221, 1224], s: [169] },
+  { t: "Wo ist Ankern verboten?", b: [1103], s: [171] },
+  // Fast gleich: gleiche Aussage, oft andere Wörter. Einmal verstehen reicht, aber auf die Formulierung achten
+  { g: true, t: "Gefahr eines Zusammenstoßes erkennen", b: [1175], s: [125] },
+  { g: true, t: "Wie weicht man aus?", b: [1176], s: [136] },
+  { g: true, t: "Arbeitendes Fahrzeug: an welcher Seite vorbei?", b: [1149, 1150], s: [150, 149] },
+  { g: true, t: "Überholen", b: [1174], s: [137] },
+  { g: true, t: "Fahrerlaubnis ab 15 PS", b: [1073], s: [75] },
+  { g: true, t: "Schnell fallender Luftdruck", b: [1219], s: [263] },
+  { g: true, t: "Boot gekentert", b: [1190], s: [277] }
 ].filter(p => p.b.concat(p.s).every(n => byN.has(n)));
-const SEEBIN_N = new Set(SEEBIN.flatMap(p => p.b.concat(p.s)));
+const SEEBIN_N = new Set(SEEBIN.filter(p => !p.g).flatMap(p => p.b.concat(p.s)));
 const seeBinPill = n => SEEBIN_N.has(n) ? `<span class="pill no" title="Bei See und Binnen unterschiedlich">⚠ See ≠ Binnen</span>` : "";
 let seeBin = false;
 function vSeeBin(m) {
   const one = n => { const q = byN.get(n); return `<div style="display:grid;gap:6px"><div class="qmeta"><span class="mono">${n > 1000 ? "Binnen" : n > 72 ? "See" : "Basis"} Nr. ${nr(n)}</span>${markPill(n)}</div>
     <b>${esc(q.q)}</b>${imgTag(q)}<span style="color:var(--sb);font-weight:700">✓ ${esc(q.a[0])}</span></div>`; };
+  const pair = p => `<section class="panel" style="display:grid;gap:12px"><h3 style="margin:0">${esc(p.t)}</h3>
+      <div class="grid2"><div style="display:grid;gap:14px;align-content:start"><div class="eyebrow">Binnen</div>${p.b.map(one).join("")}</div>
+      <div style="display:grid;gap:14px;align-content:start"><div class="eyebrow">See</div>${p.s.map(one).join("")}</div></div></section>`;
   m.innerHTML = `<div class="view">
     <div class="row" style="justify-content:space-between"><div><div class="eyebrow">Verwechslungsgefahr</div><h2>See und Binnen im Vergleich</h2></div><button class="btn small" id="sbback">Zurück</button></div>
-    <p class="muted" style="margin:0;max-width:70ch">Gleiches Thema, aber andere Regel oder andere Antwort. Lies jeweils beide Seiten. Am besten erst nach der See-Prüfung, wenn du mit Binnen anfängst. Die Liste ist nicht vollständig, die Antworten stammen aus den amtlichen Katalogen.</p>
-    ${SEEBIN.map(p => `<section class="panel" style="display:grid;gap:12px"><h3 style="margin:0">${esc(p.t)}</h3>
-      <div class="grid2"><div style="display:grid;gap:14px;align-content:start"><div class="eyebrow">Binnen</div>${p.b.map(one).join("")}</div>
-      <div style="display:grid;gap:14px;align-content:start"><div class="eyebrow">See</div>${p.s.map(one).join("")}</div></div></section>`).join("")}
+    <p class="muted" style="margin:0;max-width:70ch">Lies jeweils beide Seiten. Am besten erst nach der See-Prüfung, wenn du mit Binnen anfängst. Die Antworten stammen aus den amtlichen Katalogen; welche Fragen zusammengehören, ist eine Auswahl und nicht vollständig.</p>
+    <h3 style="margin:8px 0 0">⚠ Verwechslungsgefahr: andere Regel oder andere Antwort (${SEEBIN.filter(p => !p.g).length})</h3>
+    ${SEEBIN.filter(p => !p.g).map(pair).join("")}
+    <h3 style="margin:8px 0 0">Fast gleich: gleiche Aussage, andere Worte (${SEEBIN.filter(p => p.g).length})</h3>
+    <p class="muted" style="margin:0;max-width:70ch">Hier reicht es, die Sache einmal zu verstehen. Achte aber auf die Formulierung, die Antworten sind unterschiedlich gemischt.</p>
+    ${SEEBIN.filter(p => p.g).map(pair).join("")}
   </div>`;
   $("#sbback").onclick = () => { seeBin = false; render(); };
 }
@@ -846,7 +865,7 @@ function vKarten(m) {
         <p style="margin:0">${SIMILAR_GROUPS.length} Gruppen von Fragen mit gleichen Antworten, direkt nebeneinander (davon ${simGroups().length} noch nicht ganz sicher). So siehst du, woran du sie unterscheidest.</p>
         <div><button class="btn" id="simstart">Ähnliche Fragen vergleichen</button></div></section>
       <section class="panel" style="display:grid;gap:10px;align-content:start"><div class="eyebrow">See und Binnen</div>
-        <p style="margin:0">${SEEBIN.length} Themen, bei denen See und Binnen verschiedene Antworten haben, z. B. Schallsignale. Beide Seiten nebeneinander.</p>
+        <p style="margin:0">${SEEBIN.filter(p => !p.g).length} Themen, bei denen See und Binnen verschiedene Antworten haben, z. B. Schallsignale, und ${SEEBIN.filter(p => p.g).length}, die fast gleich sind. Beide Seiten nebeneinander.</p>
         <div><button class="btn" id="sbstart">See und Binnen vergleichen</button></div></section>
     </div>
   </div>`;
