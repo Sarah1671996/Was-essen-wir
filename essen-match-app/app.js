@@ -171,6 +171,7 @@ function enterRoom() {
     room.watch("wishes", list => { S.wishes = list; renderWishes(); }, { field: "at", dir: "desc" }, onErr),
     room.watch("shopping", list => { S.shopping = list; renderShopping(); }, { field: "at" }, onErr),
     room.watch("chores", list => { S.chores = list; renderCleaning(); }, { field: "createdAt" }, onErr),
+    room.watch("cleanhist", list => { S.cleanHist = list; renderCleaning(); }, null, () => {}),
     room.watch("cleaning", list => { S.cleaning = list.find(x => x.id === "config") || {}; renderCleaning(); }, null, onErr),
     room.watch("todos", list => { S.todos = list; renderTodos(); }, { field: "at" }, onErr),
     room.watch(privateTodos(), list => { S.myTodos = list.map(t => ({ ...t, priv: true })); renderTodos(); }, { field: "at" }, onErr),
@@ -1290,40 +1291,59 @@ function renderCleaning() {
     s.value = S.cleaning[key] || "";
   }
 }
-// Rückblick: was war letzte Woche fällig und wurde es erledigt?
-// Gespeichert ist nur das letzte (lastDone) und vorletzte Erledigen (prevDone); das reicht für eine Woche zurück.
-function renderPrevWeek(wk) {
+// Verlauf: wer war in den letzten Wochen dran und welche Aufgaben standen an.
+// Gespeichert vom Server in cleanhist/<Woche>. Für die Woche vor dem Start des Verlaufs
+// wird der Stand aus lastDone/prevDone geschätzt.
+const HIST_STEP = 4;
+let histShown = HIST_STEP;
+function estimatePrevWeek(wk) {
   const prev = weekOf(wk.monday - 7 * 864e5 + 864e5 / 2);
-  const rows = S.chores
+  const chores = S.chores
     .filter(c => (c.createdAt || 0) < wk.monday)
     .filter(c => c.every || !(c.postponedAt >= wk.monday))
     .map(c => {
       let asOf = c;
       if (c.lastDone && weekOf(c.lastDone).key === wk.key) asOf = { ...asOf, lastDone: c.prevDone ?? null, doneBy: c.prevDoneBy ?? null };
       if (c.every && c.postponedAt >= wk.monday) asOf = { ...asOf, postpone: null, skipWeek: null };
-      return { c: asOf, ...choreState(asOf, prev) };
+      const st = choreState(asOf, prev).state;
+      return { title: c.title, state: st, doneBy: st === "done" ? asOf.doneBy : null };
     })
     .filter(x => x.state === "due" || x.state === "done" || x.state === "skipped");
+  return { week: prev.key, kw: prev.week, who: responsibleFor(S.cleaning, prev), chores, estimated: true };
+}
+function renderPrevWeek(wk) {
+  const weeks = (S.cleanHist || []).filter(h => h.week < wk.key).sort((a, b) => b.week.localeCompare(a.week));
+  const prevKey = weekOf(wk.monday - 7 * 864e5 + 864e5 / 2).key;
+  if (!weeks.some(h => h.week === prevKey)) {
+    const est = estimatePrevWeek(wk);
+    if (est.chores.length) weeks.unshift(est);
+  }
   const box = $("#cleanPrev");
-  box.hidden = !rows.length;
-  if (!rows.length) return;
-  const who = responsibleFor(S.cleaning, prev);
-  const done = rows.filter(x => x.state === "done").length;
-  const whoTxt = who ? ` · ${who === S.uid ? "du" : memberName(who)}` : "";
-  $("#cleanPrevSum").textContent = `Letzte Woche (KW ${prev.week}${whoTxt}): ${done} von ${rows.length} erledigt`;
+  box.hidden = !weeks.length;
+  if (!weeks.length) return;
+  $("#cleanPrevSum").textContent = `Verlauf der letzten Wochen (${weeks.length})`;
   const list = $("#cleanPrevList");
   list.textContent = "";
-  rows.sort((a, b) => (a.state === "done") - (b.state === "done")).forEach(({ c, state }) => {
-    const r = el("div", "row" + (state === "done" ? " done" : ""));
-    r.appendChild(el("span", "prev-mark " + state, state === "done" ? "✓" : state === "skipped" ? "⏭" : "✕"));
-    const txt = el("div", "txt");
-    const sub = state === "done"
-      ? `erledigt von ${c.doneBy === S.uid ? "dir" : memberName(c.doneBy)} · ${new Date(c.lastDone).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}`
-      : state === "skipped" ? "verschoben" : "nicht erledigt";
-    txt.append(el("div", "t", c.title), el("div", "s", sub));
-    r.appendChild(txt);
-    list.appendChild(r);
+  weeks.slice(0, histShown).forEach(h => {
+    const wkBox = el("div", "histweek");
+    const head = el("div", "histhead");
+    head.append(el("strong", null, `KW ${h.kw}`), el("span", null, h.who ? (h.who === S.uid ? "du" : memberName(h.who)) : "niemand eingeteilt"));
+    wkBox.appendChild(head);
+    if (!h.chores.length) wkBox.appendChild(el("div", "s", "Nichts eingetragen"));
+    h.chores.forEach(c => {
+      const line = el("div", "histline");
+      line.appendChild(el("span", null, c.title));
+      const tag = c.state === "done" ? `✓ ${c.doneBy === S.uid ? "du" : memberName(c.doneBy)}` : c.state === "skipped" ? "verschoben" : "";
+      if (tag) line.appendChild(el("span", "histtag " + c.state, tag));
+      wkBox.appendChild(line);
+    });
+    list.appendChild(wkBox);
   });
+  if (weeks.length > histShown) {
+    const more = el("button", "btn ghost mini", "Ältere Wochen anzeigen");
+    more.onclick = () => { histShown += HIST_STEP; renderPrevWeek(wk); };
+    list.appendChild(more);
+  }
 }
 
 function choreRow(x, wk) {

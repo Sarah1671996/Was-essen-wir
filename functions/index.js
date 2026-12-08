@@ -7,7 +7,7 @@ import { setGlobalOptions } from "firebase-functions/v2";
 import { onDocumentCreated, onDocumentWritten, onDocumentUpdated, onDocumentDeleted } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
-import { weekOf, openChores, responsibleFor } from "./cleaning-logic.js";
+import { weekOf, openChores, responsibleFor, choreState } from "./cleaning-logic.js";
 import { guessCat, splitQty, norm } from "./einkauf-cats.js";
 
 initializeApp();
@@ -253,12 +253,33 @@ async function cleaningReminder(room, byUid = null) {
   await report({ to: who, ...res });
 }
 
+// 📜 Putz-Verlauf: hält pro Kalenderwoche fest, wer dran war und welche Aufgaben in der Woche standen.
+// rooms/{room}/cleanhist/{2026-W50}; wird bei jeder Aufgaben-Änderung und täglich aktualisiert,
+// sodass am Wochenende der Endstand der Woche gespeichert bleibt.
+async function snapshotWeek(room) {
+  const config = (await db.doc(`rooms/${room}/cleaning/config`).get()).data() || {};
+  const wk = weekOf();
+  const chores = (await db.collection(`rooms/${room}/chores`).get()).docs.map(d => ({ id: d.id, ...d.data() }));
+  const list = chores
+    .map(c => ({ c, ...choreState(c, wk) }))
+    .filter(x => x.state === "due" || x.state === "done" || x.state === "skipped")
+    .map(({ c, state }) => ({ id: c.id, title: c.title, state, doneBy: state === "done" ? c.doneBy || null : null }));
+  await db.doc(`rooms/${room}/cleanhist/${wk.key}`).set({
+    week: wk.key, kw: wk.week, who: responsibleFor(config, wk), chores: list, at: Date.now()
+  });
+}
+export const onChoreWritten = onDocumentWritten("rooms/{room}/chores/{id}", async event => {
+  await snapshotWeek(event.params.room).catch(e => logger.error("cleanhist", e));
+});
+
 // Täglich um 17 Uhr deutscher Zeit
 export const dailyCleaning = onSchedule({ schedule: "0 17 * * *", timeZone: "Europe/Berlin" }, async () => {
   const configs = await db.collectionGroup("cleaning").get();
   for (const d of configs.docs) {
     if (d.id !== "config") continue;
-    await cleaningReminder(d.ref.parent.parent.id).catch(e => logger.error("cleaning", e));
+    const room = d.ref.parent.parent.id;
+    await snapshotWeek(room).catch(e => logger.error("cleanhist", e));
+    await cleaningReminder(room).catch(e => logger.error("cleaning", e));
   }
 });
 
