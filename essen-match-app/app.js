@@ -1273,6 +1273,8 @@ function renderCleaning() {
   else if (!now.length) list.appendChild(el("div", "notice", "Diese Woche ist nichts fällig."));
   now.sort((a, b) => (a.state === "done") - (b.state === "done")).forEach(x => list.appendChild(choreRow(x, wk)));
 
+  renderPrevWeek(wk);
+
   const ll = $("#cleanLater");
   ll.textContent = "";
   $("#cleanLaterLabel").hidden = !later.length;
@@ -1288,6 +1290,42 @@ function renderCleaning() {
     s.value = S.cleaning[key] || "";
   }
 }
+// Rückblick: was war letzte Woche fällig und wurde es erledigt?
+// Gespeichert ist nur das letzte (lastDone) und vorletzte Erledigen (prevDone); das reicht für eine Woche zurück.
+function renderPrevWeek(wk) {
+  const prev = weekOf(wk.monday - 7 * 864e5 + 864e5 / 2);
+  const rows = S.chores
+    .filter(c => (c.createdAt || 0) < wk.monday)
+    .filter(c => c.every || !(c.postponedAt >= wk.monday))
+    .map(c => {
+      let asOf = c;
+      if (c.lastDone && weekOf(c.lastDone).key === wk.key) asOf = { ...asOf, lastDone: c.prevDone ?? null, doneBy: c.prevDoneBy ?? null };
+      if (c.every && c.postponedAt >= wk.monday) asOf = { ...asOf, postpone: null, skipWeek: null };
+      return { c: asOf, ...choreState(asOf, prev) };
+    })
+    .filter(x => x.state === "due" || x.state === "done" || x.state === "skipped");
+  const box = $("#cleanPrev");
+  box.hidden = !rows.length;
+  if (!rows.length) return;
+  const who = responsibleFor(S.cleaning, prev);
+  const done = rows.filter(x => x.state === "done").length;
+  const whoTxt = who ? ` · ${who === S.uid ? "du" : memberName(who)}` : "";
+  $("#cleanPrevSum").textContent = `Letzte Woche (KW ${prev.week}${whoTxt}): ${done} von ${rows.length} erledigt`;
+  const list = $("#cleanPrevList");
+  list.textContent = "";
+  rows.sort((a, b) => (a.state === "done") - (b.state === "done")).forEach(({ c, state }) => {
+    const r = el("div", "row" + (state === "done" ? " done" : ""));
+    r.appendChild(el("span", "prev-mark " + state, state === "done" ? "✓" : state === "skipped" ? "⏭" : "✕"));
+    const txt = el("div", "txt");
+    const sub = state === "done"
+      ? `erledigt von ${c.doneBy === S.uid ? "dir" : memberName(c.doneBy)} · ${new Date(c.lastDone).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}`
+      : state === "skipped" ? "verschoben" : "nicht erledigt";
+    txt.append(el("div", "t", c.title), el("div", "s", sub));
+    r.appendChild(txt);
+    list.appendChild(r);
+  });
+}
+
 function choreRow(x, wk) {
   const { c, state } = x;
   const r = el("div", "row" + (state === "done" ? " done" : ""));
@@ -1339,7 +1377,7 @@ function showPostpone(r, c, wk) {
   [[1, "nächste Woche"], [2, "in 2 Wochen"], [3, "in 3 Wochen"], [4, "in 4 Wochen"]].forEach(([n, label]) => {
     const target = weekPlus(n, wk);
     const b = el("button", "btn mini", `${label} (KW ${Number(target.split("-W")[1])})`);
-    b.onclick = () => room.update("chores", c.id, c.every ? { postpone: target, skipWeek: null } : { week: target })
+    b.onclick = () => room.update("chores", c.id, c.every ? { postpone: target, skipWeek: null, postponedAt: Date.now() } : { week: target, postponedAt: Date.now() })
       .then(() => toast(`„${c.title}“ verschoben`))
       .catch(() => { toast("Konnte nicht speichern"); renderCleaning(); });
     acts.appendChild(b);
