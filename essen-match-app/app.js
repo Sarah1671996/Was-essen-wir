@@ -1315,19 +1315,21 @@ function renderPrevWeek(wk) {
   const weeks = (S.cleanHist || []).filter(h => h.week < wk.key).sort((a, b) => b.week.localeCompare(a.week));
   const prevKey = weekOf(wk.monday - 7 * 864e5 + 864e5 / 2).key;
   if (!weeks.some(h => h.week === prevKey)) {
+    // letzte Woche immer zeigen (geschätzt), sobald es Aufgaben oder eine Einteilung gibt
     const est = estimatePrevWeek(wk);
-    if (est.chores.length) weeks.unshift(est);
+    if (est.chores.length || est.who || S.chores.length) weeks.unshift(est);
   }
   const box = $("#cleanPrev");
   box.hidden = !weeks.length;
   if (!weeks.length) return;
-  $("#cleanPrevSum").textContent = `Verlauf der letzten Wochen (${weeks.length})`;
+  $("#cleanPrevSum").textContent = "Letzte Wochen";
   const list = $("#cleanPrevList");
   list.textContent = "";
   weeks.slice(0, histShown).forEach(h => {
     const wkBox = el("div", "histweek");
     const head = el("div", "histhead");
-    head.append(el("strong", null, `KW ${h.kw}`), el("span", null, h.who ? (h.who === S.uid ? "du" : memberName(h.who)) : "niemand eingeteilt"));
+    const label = (h.week === prevKey ? "Letzte Woche · " : "") + `KW ${h.kw}`;
+    head.append(el("strong", null, label), el("span", null, h.who ? (h.who === S.uid ? "du" : memberName(h.who)) : "niemand eingeteilt"));
     wkBox.appendChild(head);
     if (!h.chores.length) wkBox.appendChild(el("div", "s", "Nichts eingetragen"));
     h.chores.forEach(c => {
