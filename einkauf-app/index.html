@@ -95,6 +95,7 @@
     </header>
     <div class="tripbar" id="tripBar"></div>
     <form class="addbar" id="addForm" autocomplete="off">
+      <button type="button" class="btn ghost lock" id="privBtn" aria-pressed="false" title="Nur für mich">🔓</button>
       <input id="addInput" enterkeyhint="done" placeholder="Was fehlt?" aria-label="Neuer Eintrag">
       <button type="button" class="btn ghost mic" id="micBtn" aria-label="Einsprechen" hidden>🎤</button>
       <button class="btn add" aria-label="Hinzufügen">+</button>
@@ -198,6 +199,7 @@
     <p class="small" id="fOfferInfo"></p>
 
     <label class="check"><input type="checkbox" id="fUrgent"> Dringend</label>
+    <label class="check" id="fPrivateRow"><input type="checkbox" id="fPrivate"> 🔒 Nur für mich (die anderen sehen es nicht)</label>
 
     <div class="adv">
       <label>Auf welche Liste?</label>
@@ -439,6 +441,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastText"></span><button id="toastAction" hidden></button></div>
 
 <!-- Notbremse (boot.js): statt eines leeren Bildschirms diese Meldung, falls die App nicht startet -->
+<div class="bootload" id="bootLoad" aria-live="polite"><span class="bootlogo" aria-hidden="true">🧺</span><span>Lädt …</span></div>
 <div class="bootfail" id="bootFail" hidden>
   <p class="bootfailtitle">Die App ist nicht richtig gestartet.</p>
   <p class="small">Meist hilft einmal neu laden. Deine Listen sind sicher gespeichert.</p>

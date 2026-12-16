@@ -2,8 +2,8 @@ import { createStore, hasFirebase, randomCode } from "./store.js";
 import { allCats, norm, keyOf, guessCat as guessFrom, splitQty } from "./cats.js";
 
 // Bei jeder neuen Version hochzählen und in VERSIONEN.md eintragen (Git-Tag einkauf-vN)
-const APP_VERSION = "5";
-const APP_DATE = "16.11.2026";
+const APP_VERSION = "6";
+const APP_DATE = "16.12.2026";
 
 const $ = s => document.querySelector(s);
 const ls = {
@@ -113,6 +113,9 @@ const overOf = id => itemsOf(id).filter(i => !i.done && offerState(i) === "over"
 // Nächster Wochentag (1 = Mo … 6 = Sa), heute mitgezählt
 const nextDay = wd => { const d = new Date(dayStart(Date.now())); d.setDate(d.getDate() + (wd - d.getDay() + 7) % 7); return d.getTime(); };
 const entryOffer = {}; // Schalter "Angebot ab" je Laden: Tag oder leer
+// Private Einträge ("Nur ich"): stehen in der gemeinsamen Liste, die App der anderen blendet sie aus
+const mine = i => !i.private || i.by === S.uid;
+const entryPrivate = {}; // Schloss am Eingabefeld je Laden
 // Wer braucht den Eintrag (uid → eigene Menge)? Ohne "wants" nur die Person, die ihn eingetragen hat
 const wantsOf = i => i.wants && Object.keys(i.wants).length ? i.wants : { [i.by]: i.qty || splitQty(i.text).qty };
 // Gleicher Eintrag? Ohne Menge, Groß/Klein, Satzzeichen und einfache Mehrzahl ("Möhre"/"Möhren", "Entenbrust 2x"/"entenbrust")
@@ -196,7 +199,7 @@ function enter(code) {
   unsubs.forEach(u => u());
   unsubs = [
     house.watch("stores", l => { S.stores = l; renderAll(); }, onErr),
-    house.watch("items", l => { S.items = l; renderAll(); }, onErr),
+    house.watch("items", l => { S.items = l.filter(mine); renderAll(); }, onErr),
     house.watch("members", l => { S.members = l; renderMembers(); renderAll(); }, onErr),
     house.watch("known", l => { S.known = l; if (S.current) renderOften(); }, onErr),
     house.watch("receipts", l => { S.receipts = l; renderAll(); }, onErr),
@@ -261,7 +264,7 @@ function renderAll() {
   appShown();
 }
 // Ab hier läuft die App; die Notbremse in index.html bleibt dann aus
-function appShown() { window.__ekShown = true; $("#bootFail").hidden = true; }
+function appShown() { window.__ekShown = true; $("#bootFail").hidden = true; $("#bootLoad").hidden = true; }
 
 /* ---------- Übersicht ---------- */
 // "Sarah ist gerade bei Kaufland" / "Sarah hat bei Kaufland eingekauft"
@@ -530,6 +533,7 @@ function renderList() {
   const box = $("#items");
   box.textContent = "";
   renderOfferMode(s);
+  renderPrivMode(s);
   const all = itemsOf(s.id);
   const open = openOf(s.id), done = all.filter(i => i.done), later = laterOf(s.id), over = overOf(s.id);
   const nowCount = open.length - later.length;
@@ -600,6 +604,24 @@ function renderOfferMode(s) {
   if (cur) bar.appendChild(el("span", "small offerinfo", `Neue Einträge: Angebot ${dayDate(cur)} bis ${dayDate(offerEnd(cur))}`));
   $("#addInput").placeholder = cur ? `Angebot ab ${dayDate(cur)} …` : "Was fehlt?";
 }
+
+function renderPrivMode(s) {
+  const on = !!entryPrivate[s.id], b = $("#privBtn");
+  b.textContent = on ? "🔒" : "🔓";
+  b.classList.toggle("on", on);
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.setAttribute("aria-label", on ? "Nur für mich: an. Neue Einträge sehen die anderen nicht" : "Nur für mich: aus");
+  $("#addForm").classList.toggle("private", on);
+  if (on) $("#addInput").placeholder = "Nur für mich: …";
+}
+$("#privBtn").onclick = () => {
+  const s = storeById(S.current);
+  if (!s) return;
+  entryPrivate[s.id] = !entryPrivate[s.id];
+  renderOfferMode(s); renderPrivMode(s);
+  toast(entryPrivate[s.id] ? "🔒 Neue Einträge sieht nur du" : "🔓 Neue Einträge sehen wieder alle");
+  $("#addInput").focus();
+};
 
 // Abgelaufene Angebote: eingeklappt unten, mit "Trotzdem kaufen" oder weg damit
 let overOpen = false;
@@ -802,6 +824,7 @@ function itemRow(i) {
   // Zusatzzeile nur, wenn sie etwas sagt: von jemand anderem, neu oder "gab's nicht" (eigene Einträge bleiben einzeilig)
   const meta = el("span", "itemmeta");
   const wants = Object.entries(wantsOf(i));
+  if (i.private) meta.appendChild(el("span", "tag priv", "🔒 nur du"));
   if (wants.length > 1) meta.appendChild(el("span", "tag forall",
     "für " + wants.map(([uid, q]) => forName(uid) + (q ? ` (${q})` : "")).join(" + ")));
   if (!i.done) {
@@ -837,7 +860,7 @@ function toggleDone(i) {
 function archiveOps(done) {
   const hist = done.map(i => ({ id: uid20(), data: {
     text: i.text, qty: i.qty || "", cat: i.cat, storeId: i.storeId, by: i.by, at: i.at,
-    doneBy: i.doneBy || S.uid, doneAt: i.doneAt || Date.now()
+    doneBy: i.doneBy || S.uid, doneAt: i.doneAt || Date.now(), ...(i.private && { private: true })
   } }));
   const ops = [
     ...done.map(i => ({ type: "delete", c: "items", id: i.id })),
@@ -866,7 +889,9 @@ const addItem = (raw, extra = {}) => addItems([raw], extra);
 // Mehrere Einträge auf einmal, z. B. "Milch, Eier, Brot" oder eine eingefügte WhatsApp-Liste
 async function addItems(raws, extra = {}) {
   const offer = entryOffer[S.current] && offerEnd(entryOffer[S.current]) >= Date.now() ? entryOffer[S.current] : null; // Schalter "Angebot ab"
-  const open = new Map(openOf(S.current).map(i => [sameKey(i.text), i]));
+  const priv = !!entryPrivate[S.current];
+  // Private Einträge werden nur mit eigenen privaten zusammengelegt, öffentliche nur mit öffentlichen
+  const open = new Map(openOf(S.current).filter(i => !!i.private === priv).map(i => [sameKey(i.text), i]));
   const ops = [], added = [], skipped = [], joined = [], elsewhere = [];
   const now = Date.now();
   let first = null; // dorthin wird danach gescrollt
@@ -894,9 +919,9 @@ async function addItems(raws, extra = {}) {
     const k = S.known.find(x => x.id === keyOf(text)), id = uid20();
     first ??= id;
     ops.push(
-      { c: "items", id, data: { text, qty, note: "", cat, storeId: S.current, done: false, urgent: false, by: S.uid, at, ...(offer && { offerFrom: offer, offerTo: offerEnd(offer) }) } },
-      { c: "known", id: keyOf(text), data: { text, cat, count: (k?.count || 0) + 1, last: at, stores: { ...(k?.stores || {}), [S.current]: at } } }
-    );
+      { c: "items", id, data: { text, qty, note: "", cat, storeId: S.current, done: false, urgent: false, by: S.uid, at, ...(offer && { offerFrom: offer, offerTo: offerEnd(offer) }), ...(priv && { private: true }) } });
+    // Private Sachen nicht in "Oft gekauft"/Vorschläge übernehmen, die sehen alle
+    if (!priv) ops.push({ c: "known", id: keyOf(text), data: { text, cat, count: (k?.count || 0) + 1, last: at, stores: { ...(k?.stores || {}), [S.current]: at } } });
     added.push(text);
   }
   if (skipped.length && !joined.length) toast(skipped.length === 1 ? `„${skipped[0]}“ steht schon drauf` : `Stand schon drauf: ${skipped.join(", ")}`);
@@ -1102,6 +1127,9 @@ function openItemDlg(i) {
   $("#fNote").value = i.note || "";
   fillCatSelect(shownCat(i));
   $("#fUrgent").checked = !!i.urgent;
+  // "Nur ich": nur bei eigenen Einträgen, die sonst niemand braucht
+  $("#fPrivateRow").hidden = i.by !== S.uid || Object.keys(wantsOf(i)).some(u => u !== S.uid);
+  $("#fPrivate").checked = !!i.private;
   $("#fError").textContent = "";
   $("#fMissing").hidden = i.done;
   $("#fMissing").textContent = i.missing ? "Doch wieder suchen" : "Gab's nicht";
@@ -1250,10 +1278,12 @@ $("#itemForm").onsubmit = async e => {
     urgent: $("#fUrgent").checked, photo: editPhoto || null, storeId: editStoreId,
     offerFrom: editOffer || null, offerTo: editOffer ? editOfferTo || offerEnd(editOffer) : null
   };
+  const priv = !$("#fPrivateRow").hidden && $("#fPrivate").checked;
+  if (!$("#fPrivateRow").hidden) data.private = priv;
   const ops = [{ type: "update", c: "items", id: editItem.id, data }];
   // Geänderte Abteilung merken, damit sie beim nächsten Mal stimmt
   const k = S.known.find(x => x.id === keyOf(text));
-  if (cat !== editItem.cat || !k) ops.push({ c: "known", id: keyOf(text), data: { text, cat, count: k?.count || 1, last: Date.now(), stores: { ...(k?.stores || {}), [editStoreId]: Date.now() } } });
+  if (!priv && (cat !== editItem.cat || !k)) ops.push({ c: "known", id: keyOf(text), data: { text, cat, count: k?.count || 1, last: Date.now(), stores: { ...(k?.stores || {}), [editStoreId]: Date.now() } } });
   try {
     await house.batch(ops);
     $("#itemDlg").close();
@@ -1422,7 +1452,7 @@ function renderHistory() {
   });
   const box = $("#historyList");
   box.textContent = "";
-  const list = historyData.filter(h => !historyFilter || h.storeId === historyFilter).sort((a, b) => b.doneAt - a.doneAt).slice(0, 200);
+  const list = historyData.filter(h => mine(h) && (!historyFilter || h.storeId === historyFilter)).sort((a, b) => b.doneAt - a.doneAt).slice(0, 200);
   if (!list.length) { box.appendChild(el("p", "notice", "Noch nichts im Verlauf. Abgehakte Sachen landen hier, sobald die Liste aufgeräumt wird.")); return; }
   let lastDay = "";
   for (const h of list) {

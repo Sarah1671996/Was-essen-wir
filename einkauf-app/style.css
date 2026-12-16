@@ -135,6 +135,10 @@ label { font-weight: 700; font-size: .9rem; color: var(--muted); margin-top: 6px
 
 .addbar { display: flex; gap: 8px; padding: 10px var(--gutter-r) 4px var(--gutter-l); }
 .addbar input { flex: 1; min-width: 0; font-size: 1.1rem; min-height: 52px; }
+.btn.lock { width: 44px; min-height: 52px; padding: 0; font-size: 1.2rem; flex: none; opacity: .55; }
+.btn.lock.on { opacity: 1; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.addbar.private input { background: color-mix(in srgb, var(--ink) 7%, var(--card, transparent)); border-style: dashed; }
+.itemmeta .tag.priv { background: color-mix(in srgb, var(--ink) 10%, transparent); }
 .btn.add { width: 52px; min-height: 52px; padding: 0; font-size: 1.8rem; flex: none; }
 .suggest { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px var(--gutter-r) 8px var(--gutter-l); }
 
@@ -399,5 +403,10 @@ li.later .item > * { opacity: .5; }
 .bootfail { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; gap: 12px; padding: 24px var(--gutter-r) 24px var(--gutter-l);
   background: var(--bg); color: var(--ink); text-align: center; }
 .bootfail[hidden] { display: none; }
+.bootload { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 8px;
+  background: var(--bg); color: var(--ink); opacity: .8; font-weight: 600; }
+.bootload[hidden] { display: none; }
+.bootlogo { font-size: 2.4rem; animation: bootpulse 1.4s ease-in-out infinite; }
+@keyframes bootpulse { 50% { transform: scale(1.12); } }
 .bootfailtitle { font-size: 1.3rem; font-weight: 800; margin: 0; }
 .bootfailmsg { opacity: .7; word-break: break-word; }

@@ -16,6 +16,12 @@ Die Firestore-Regeln bleiben, wie sie sind: Sie erlauben die neueren Felder nur 
 
 ## Versionen
 
+### Version 6 · 16.12.2026
+- Schnellerer, robusterer Start: Die Google-Prüfung (App Check) läuft erst beim Kassenbon-Lesen statt beim Start; angemeldet wird ohne Netz, wenn man schon angemeldet ist; bei schlechtem Empfang nimmt die App nach 3 Sekunden die gespeicherten Dateien.
+- Beim Start steht „Lädt …“. Die Notbremse kommt erst nach 15 Sekunden oder bei einem echten Fehler der App, nicht mehr bei fremden Fehlern. „Neu laden“ leert den Zwischenspeicher nur noch bei echtem Fehler.
+- Private Einträge: Schloss 🔓/🔒 links am Eingabefeld oder „Nur für mich“ im Eintrag. Die anderen sehen sie nicht (auch nicht im Verlauf oder bei „Oft gekauft“).
+- Braucht neue Firestore-Regeln (Feld „private“ bei Einträgen und Verlauf).
+
 ### Version 5 · 16.11.2026
 - Kassenbon lesen per KI: Die App weist sich jetzt per App Check (reCAPTCHA Enterprise) bei Google aus. Ohne diesen Nachweis lehnt Google die KI-Anfragen ab.
 

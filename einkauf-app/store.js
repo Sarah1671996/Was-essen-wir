@@ -28,19 +28,18 @@ async function firebaseStore() {
   ]);
   // Eigener App-Name, damit sich der Offline-Speicher nicht mit der Essens-App mischt
   const app = initializeApp(firebaseConfig, "einkauf");
-  // App Check: ohne diesen Nachweis lehnt Google das Lesen der Kassenbons per KI ab
-  try { await startAppCheck(app, FB); } catch {}
+  // App Check (reCAPTCHA) wird erst beim Kassenbon-Lesen gestartet, siehe getModel():
+  // Beim Start darauf zu warten hat die App bei schlechtem Netz lange hängen lassen.
   const auth = authMod.getAuth(app);
-  const uid = await new Promise((resolve, reject) => {
-    const stop = authMod.onAuthStateChanged(auth, user => {
-      if (user) { stop(); resolve(user.uid); }
-    });
-    authMod.signInAnonymously(auth).catch(reject);
-  });
+  // Wer schon angemeldet ist, kommt ohne Netz rein; nur beim allerersten Start wird angemeldet
+  await auth.authStateReady();
+  if (!auth.currentUser) await authMod.signInAnonymously(auth);
+  const uid = auth.currentUser.uid;
 
   let db;
   try {
-    db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache() });
+    // Mehrere Fenster (z. B. App noch im Hintergrund offen) teilen sich den Offline-Speicher, statt sich zu blockieren
+    db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
   } catch {
     db = fs.getFirestore(app);
   }
@@ -48,6 +47,8 @@ async function firebaseStore() {
   let model = null;
   async function getModel() {
     if (model) return model;
+    // App Check: ohne diesen Nachweis lehnt Google das Lesen der Kassenbons per KI ab
+    try { await startAppCheck(app, FB); } catch (e) { console.warn("App Check", e); }
     const ai = await import(FB + "firebase-ai.js");
     const S = ai.Schema;
     const schema = S.object({
