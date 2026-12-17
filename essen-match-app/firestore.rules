@@ -178,7 +178,7 @@ service cloud.firestore {
         allow create, update: if signedIn() && open()
           && d().keys().hasOnly(["storeId", "storeName", "amount", "date", "note", "photo", "settled", "settledAt", "by", "at"])
           && idOrNull("storeId") && str("storeName", 40) && str("note", 200)
-          && d().amount is number && d().amount >= 0 && d().amount <= 10000000
+          && d().amount is number && d().amount >= -10000000 && d().amount <= 10000000
           && num("date") && flag("settled") && num("settledAt") && idOrNull("by") && num("at") && photoOk();
       }
 

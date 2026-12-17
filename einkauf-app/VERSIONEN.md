@@ -16,6 +16,11 @@ Die Firestore-Regeln bleiben, wie sie sind: Sie erlauben die neueren Felder nur 
 
 ## Versionen
 
+### Version 7 · 17.12.2026
+- Kassenbons mit Minusbetrag (Gutschrift): Haken „➖ Gutschrift“ im Kassenbon oder ein Minus vor den Betrag tippen. Steht grün mit „Gutschrift für …“ in den Ausgaben.
+- Die Gutschrift wird verrechnet: Sie mindert, was die Person selbst zurückzahlen muss (PayPal-Knopf und „noch offen“).
+- Braucht neue Firestore-Regeln (Betrag darf negativ sein).
+
 ### Version 6 · 16.12.2026
 - Schnellerer, robusterer Start: Die Google-Prüfung (App Check) läuft erst beim Kassenbon-Lesen statt beim Start; angemeldet wird ohne Netz, wenn man schon angemeldet ist; bei schlechtem Empfang nimmt die App nach 3 Sekunden die gespeicherten Dateien.
 - Beim Start steht „Lädt …“. Die Notbremse kommt erst nach 15 Sekunden oder bei einem echten Fehler der App, nicht mehr bei fremden Fehlern. „Neu laden“ leert den Zwischenspeicher nur noch bei echtem Fehler.

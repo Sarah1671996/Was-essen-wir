@@ -2,8 +2,8 @@ import { createStore, hasFirebase, randomCode } from "./store.js";
 import { allCats, norm, keyOf, guessCat as guessFrom, splitQty } from "./cats.js";
 
 // Bei jeder neuen Version hochzählen und in VERSIONEN.md eintragen (Git-Tag einkauf-vN)
-const APP_VERSION = "6";
-const APP_DATE = "16.12.2026";
+const APP_VERSION = "7";
+const APP_DATE = "17.12.2026";
 
 const $ = s => document.querySelector(s);
 const ls = {
@@ -1523,8 +1523,8 @@ function renderMoney() {
     main.setAttribute("aria-label", `Kassenbon ${receiptName(r)} ${euro(r.amount)} bearbeiten`);
     const col = el("span", "histcol");
     col.append(el("strong", "", receiptName(r)),
-      el("span", "small", `${new Date(r.date).toLocaleDateString("de-DE", { day: "numeric", month: "short" })} · bezahlt von ${r.by === S.uid ? "dir" : nameOf(r.by)}${r.note ? " · " + r.note : ""}`));
-    main.append(col, el("span", "amount", euro(r.amount)));
+      el("span", "small", `${new Date(r.date).toLocaleDateString("de-DE", { day: "numeric", month: "short" })} · ${r.amount < 0 ? "Gutschrift für " + (r.by === S.uid ? "dich" : nameOf(r.by)) : "bezahlt von " + (r.by === S.uid ? "dir" : nameOf(r.by))}${r.note ? " · " + r.note : ""}`));
+    main.append(col, el("span", "amount" + (r.amount < 0 ? " credit" : ""), euro(r.amount)));
     main.onclick = () => openReceiptDlg(r);
     row.appendChild(main);
     if (safePhoto(r.photo)) {
@@ -1555,7 +1555,8 @@ function openReceiptDlg(r, storeId = null) {
   $("#rOtherRow").hidden = true;
   $("#rOther").value = "";
   $("#receiptTitle").textContent = r ? "Kassenbon bearbeiten" : "Kassenbon erfassen";
-  $("#rAmount").value = r ? (r.amount / 100).toFixed(2).replace(".", ",") : "";
+  $("#rAmount").value = r ? (Math.abs(r.amount) / 100).toFixed(2).replace(".", ",") : "";
+  $("#rCredit").checked = !!r && r.amount < 0;
   $("#rDate").value = isoDay(r?.date || Date.now());
   $("#rNote").value = r?.note || "";
   $("#rSettled").checked = !!r?.settled;
@@ -1662,8 +1663,10 @@ async function scanReceipt(photo) {
 $("#rCancel").onclick = () => $("#receiptDlg").close();
 $("#receiptForm").onsubmit = async e => {
   e.preventDefault();
-  const amount = Math.round(parseFloat($("#rAmount").value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", ".")) * 100);
-  if (!amount || amount < 0) { $("#rError").textContent = "Bitte einen Betrag eingeben, z. B. 23,45."; return; }
+  const typed = Math.round(parseFloat($("#rAmount").value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", ".")) * 100);
+  if (!typed) { $("#rError").textContent = "Bitte einen Betrag eingeben, z. B. 23,45."; return; }
+  // Minus getippt oder "Gutschrift" angehakt: Minusbetrag
+  const amount = typed < 0 || $("#rCredit").checked ? -Math.abs(typed) : typed;
   if (!receiptStore && !receiptOther) { $("#rError").textContent = "Bitte einen Laden wählen oder eintippen."; return; }
   const [y, mo, d] = $("#rDate").value.split("-").map(Number);
   const data = {
@@ -1675,7 +1678,7 @@ $("#receiptForm").onsubmit = async e => {
     else await house.add("receipts", { ...data, by: S.uid, at: Date.now() });
     $("#receiptDlg").close();
     S.month = new Date(y, mo - 1, 1);
-    if (S.view !== "money") toast(`Kassenbon über ${euro(amount)} gespeichert`, { label: "Ansehen", run: () => setView("money") });
+    if (S.view !== "money") toast(amount < 0 ? `Gutschrift über ${euro(-amount)} gespeichert` : `Kassenbon über ${euro(amount)} gespeichert`, { label: "Ansehen", run: () => setView("money") });
     else renderMoney();
   } catch (err) { console.error(err); $("#rError").textContent = "Speichern hat nicht geklappt" + (receiptPhoto ? " (Foto zu groß?)." : "."); }
 };
@@ -1699,12 +1702,20 @@ const payLink = (name, cents) => `https://www.paypal.com/paypalme/${encodeURICom
 function renderPay(box) {
   box.textContent = "";
   const byPayer = {};
+  // Bons der anderen (ihre Gutschriften mindern, was ich ihnen zahle) …
   S.receipts.filter(r => !r.settled && r.by && r.by !== S.uid).forEach(r => { (byPayer[r.by] ||= []).push(r); });
+  // … und meine eigenen Gutschriften ("Minus 2,50 €": Sachen von jemand anderem waren auf meinem Bon) ziehe ich
+  // bei der Person ab, der ich am meisten schulde
+  const sumOf = list => list.reduce((t, r) => t + (r.amount || 0), 0);
+  const myCredits = S.receipts.filter(r => !r.settled && r.by === S.uid && r.amount < 0);
+  const top = Object.keys(byPayer).sort((x, y) => sumOf(byPayer[y]) - sumOf(byPayer[x]))[0];
+  if (top && myCredits.length) byPayer[top].push(...myCredits);
   for (const [uid, list] of Object.entries(byPayer)) {
     const m = S.members.find(x => x.id === uid);
     const name = m?.paypal ? paypalName(m.paypal) : null;
     if (!name) continue;
-    const cents = list.reduce((t, r) => t + (r.amount || 0), 0);
+    const cents = sumOf(list);
+    if (cents <= 0) continue; // nach Verrechnung nichts zu zahlen
     const b = el("button", "btn paypal", `💸 ${euro(cents)} an ${m.name} mit PayPal zahlen`);
     b.onclick = () => payNow(m, name, list, cents);
     box.appendChild(b);
