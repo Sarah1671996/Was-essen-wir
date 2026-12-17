@@ -16,6 +16,9 @@ Die Firestore-Regeln bleiben, wie sie sind: Sie erlauben die neueren Felder nur 
 
 ## Versionen
 
+### Version 8 · 17.12.2026
+- Gutschrift für wen: Beim Haken „➖ Gutschrift“ wählt man die Person (vorausgewählt: die andere). So kann Sarah den Bon eintragen, den Mama bezahlt hat, und ihren eigenen Anteil als Gutschrift für Mama buchen. Das wird von dem abgezogen, was Mama zurückzahlt.
+
 ### Version 7 · 17.12.2026
 - Kassenbons mit Minusbetrag (Gutschrift): Haken „➖ Gutschrift“ im Kassenbon oder ein Minus vor den Betrag tippen. Steht grün mit „Gutschrift für …“ in den Ausgaben.
 - Die Gutschrift wird verrechnet: Sie mindert, was die Person selbst zurückzahlen muss (PayPal-Knopf und „noch offen“).

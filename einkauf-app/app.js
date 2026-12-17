@@ -2,7 +2,7 @@ import { createStore, hasFirebase, randomCode } from "./store.js";
 import { allCats, norm, keyOf, guessCat as guessFrom, splitQty } from "./cats.js";
 
 // Bei jeder neuen Version hochzählen und in VERSIONEN.md eintragen (Git-Tag einkauf-vN)
-const APP_VERSION = "7";
+const APP_VERSION = "8";
 const APP_DATE = "17.12.2026";
 
 const $ = s => document.querySelector(s);
@@ -1557,6 +1557,9 @@ function openReceiptDlg(r, storeId = null) {
   $("#receiptTitle").textContent = r ? "Kassenbon bearbeiten" : "Kassenbon erfassen";
   $("#rAmount").value = r ? (Math.abs(r.amount) / 100).toFixed(2).replace(".", ",") : "";
   $("#rCredit").checked = !!r && r.amount < 0;
+  // Gutschrift für wen? Vorgabe: die andere Person (ich trage den Bon ein, Mama hat bezahlt, ein Teil war von mir)
+  creditFor = r && r.amount < 0 ? r.by : S.members.find(m => m.id !== S.uid)?.id || S.uid;
+  renderCreditFor();
   $("#rDate").value = isoDay(r?.date || Date.now());
   $("#rNote").value = r?.note || "";
   $("#rSettled").checked = !!r?.settled;
@@ -1564,7 +1567,7 @@ function openReceiptDlg(r, storeId = null) {
   $("#rError").textContent = "";
   scanRun++;
   $("#rScan").hidden = true;
-  $("#rMeta").textContent = r ? `Erfasst von ${nameOf(r.by)}, ${when(r.at)}` : "";
+  $("#rMeta").textContent = r ? (r.amount < 0 ? `Gutschrift für ${r.by === S.uid ? "dich" : nameOf(r.by)}, ` : `Erfasst von ${nameOf(r.by)}, `) + when(r.at) : "";
   renderReceiptStores();
   renderReceiptPhoto();
   $("#receiptDlg").showModal();
@@ -1660,6 +1663,28 @@ async function scanReceipt(photo) {
     info.textContent = "Betrag konnte nicht gelesen werden, bitte selbst eintragen.";
   }
 }
+let creditFor = null;
+function renderCreditFor() {
+  const box = $("#rCreditFor"), on = $("#rCredit").checked;
+  box.hidden = !on;
+  $("#rCreditHint").hidden = !on;
+  box.textContent = "";
+  if (!on) return;
+  box.appendChild(el("span", "small offerlabel", "Gutschrift für:"));
+  const people = [...S.members].sort((x, y) => (x.id === S.uid) - (y.id === S.uid)); // die anderen zuerst
+  people.forEach(m => {
+    const b = el("button", "chip" + (creditFor === m.id ? " on" : ""), m.id === S.uid ? "mich" : m.name || "?");
+    b.type = "button";
+    b.setAttribute("aria-pressed", creditFor === m.id ? "true" : "false");
+    b.onclick = () => { creditFor = m.id; renderCreditFor(); };
+    box.appendChild(b);
+  });
+  const who = creditFor === S.uid ? "dir" : nameOf(creditFor);
+  $("#rCreditHint").textContent = creditFor === S.uid
+    ? "Wird dir gutgeschrieben: Du zahlst entsprechend weniger zurück."
+    : `Wird ${who} gutgeschrieben: Das wird von dem abgezogen, was ${who} zurückzahlen muss.`;
+}
+$("#rCredit").onchange = renderCreditFor;
 $("#rCancel").onclick = () => $("#receiptDlg").close();
 $("#receiptForm").onsubmit = async e => {
   e.preventDefault();
@@ -1674,8 +1699,9 @@ $("#receiptForm").onsubmit = async e => {
     photo: receiptPhoto || null, settled: $("#rSettled").checked
   };
   try {
-    if (editReceipt) await house.update("receipts", editReceipt.id, data);
-    else await house.add("receipts", { ...data, by: S.uid, at: Date.now() });
+    // Gutschrift: "by" ist die Person, der sie gutgeschrieben wird; normaler Bon: wer bezahlt hat (bleibt beim Bearbeiten)
+    if (editReceipt) await house.update("receipts", editReceipt.id, { ...data, by: amount < 0 ? creditFor || S.uid : editReceipt.amount < 0 ? S.uid : editReceipt.by });
+    else await house.add("receipts", { ...data, by: amount < 0 ? creditFor || S.uid : S.uid, at: Date.now() });
     $("#receiptDlg").close();
     S.month = new Date(y, mo - 1, 1);
     if (S.view !== "money") toast(amount < 0 ? `Gutschrift über ${euro(-amount)} gespeichert` : `Kassenbon über ${euro(amount)} gespeichert`, { label: "Ansehen", run: () => setView("money") });
