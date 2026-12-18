@@ -2,8 +2,8 @@ import { createStore, hasFirebase, randomCode } from "./store.js";
 import { allCats, norm, keyOf, guessCat as guessFrom, splitQty } from "./cats.js";
 
 // Bei jeder neuen Version hochzählen und in VERSIONEN.md eintragen (Git-Tag einkauf-vN)
-const APP_VERSION = "8";
-const APP_DATE = "17.12.2026";
+const APP_VERSION = "9";
+const APP_DATE = "18.12.2026";
 
 const $ = s => document.querySelector(s);
 const ls = {
@@ -939,9 +939,10 @@ async function addItems(raws, extra = {}) {
   } catch (e) { console.error(e); fail("Speichern")(); }
 }
 
-// Liste auseinandernehmen: Zeilen, Kommas, Semikolons, Aufzählungszeichen; beim Sprechen auch "und"
+// Liste auseinandernehmen. Getippt: gar nicht (ein Eintrag, auch "Salami 1,79 €").
+// Eingefügt: nur Zeilen. Gesprochen: auch Kommas und "und", aber nie ein Komma in einer Zahl.
 function splitList(text, spoken = false) {
-  return text.split(spoken ? /\s*(?:[,;\n]|\bund\b|\bsowie\b)\s*/i : /\s*[,;\n]\s*/)
+  return text.split(spoken ? /\s*(?:[;\n]|,(?!\d)|\bund\b|\bsowie\b)\s*/i : /\s*\n\s*/)
     .map(x => x.replace(/^\s*(?:[-•*–]|\[ ?\])\s*/, "").trim())
     .filter(Boolean);
 }
@@ -952,7 +953,7 @@ function addFromInput(refocus) {
   $("#addInput").value = "";
   ls.del("ek.draft." + S.current);
   hideSuggest();
-  addItems(splitList(v));
+  addItems([v]); // getippt: immer genau ein Eintrag
   if (refocus) $("#addInput").focus();
 }
 $("#addForm").onsubmit = e => { e.preventDefault(); addFromInput(true); };
@@ -977,7 +978,7 @@ $("#addInput").addEventListener("input", () => {
 });
 $("#addInput").onpaste = e => {
   const text = e.clipboardData?.getData("text") || "";
-  if (!/[\n,;]/.test(text.trim())) return; // ein einzelner Begriff wird ganz normal eingefügt
+  if (!/\n/.test(text.trim())) return; // eine Zeile wird ganz normal eingefügt, nur mehrere Zeilen werden mehrere Einträge
   e.preventDefault();
   addItems(splitList(text));
 };

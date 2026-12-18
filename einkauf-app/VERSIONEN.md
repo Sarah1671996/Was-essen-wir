@@ -16,6 +16,9 @@ Die Firestore-Regeln bleiben, wie sie sind: Sie erlauben die neueren Felder nur 
 
 ## Versionen
 
+### Version 9 · 18.12.2026
+- Was man ins Feld tippt, wird nicht mehr an Kommas aufgeteilt: „Salami 1,79 €“ bleibt ein Eintrag. Eingefügte Listen werden nur noch an Zeilen getrennt, beim Einsprechen nie an einem Komma in einer Zahl.
+
 ### Version 8 · 17.12.2026
 - Gutschrift für wen: Beim Haken „➖ Gutschrift“ wählt man die Person (vorausgewählt: die andere). So kann Sarah den Bon eintragen, den Mama bezahlt hat, und ihren eigenen Anteil als Gutschrift für Mama buchen. Das wird von dem abgezogen, was Mama zurückzahlt.
 
