@@ -2,7 +2,7 @@ import { createStore, hasFirebase, randomCode } from "./store.js";
 import { allCats, norm, keyOf, guessCat as guessFrom, splitQty } from "./cats.js";
 
 // Bei jeder neuen Version hochzählen und in VERSIONEN.md eintragen (Git-Tag einkauf-vN)
-const APP_VERSION = "9";
+const APP_VERSION = "10";
 const APP_DATE = "18.12.2026";
 
 const $ = s => document.querySelector(s);
@@ -710,16 +710,17 @@ function renderTripBar(s) {
     if (t && t.storeId === s.id) bar.appendChild(tripBanner(m, t, true));
   });
   const mine = myTrip();
-  const row = el("div", "triprow adv");
+  // Unterwegs-Knöpfe gibt es nur in der vollen Ansicht (.adv), die Prospekt-Taste immer
+  const row = el("div", "triprow");
   if (mine?.state === "los" && mine.storeId === s.id) {
-    row.appendChild(el("span", "small", `Du bist unterwegs, seit ${when(mine.at)}`));
-    const fin = el("button", "btn small", "✅ Fertig eingekauft");
+    row.appendChild(el("span", "small adv", `Du bist unterwegs, seit ${when(mine.at)}`));
+    const fin = el("button", "btn small adv", "✅ Fertig eingekauft");
     fin.onclick = openFinish;
-    const stop = el("button", "btn ghost small", "Doch nicht");
+    const stop = el("button", "btn ghost small adv", "Doch nicht");
     stop.onclick = () => house.patch("members", S.uid, { trip: null }).catch(fail("Speichern"));
     row.append(stop, fin);
   } else {
-    const go = el("button", "btn ghost small", `🛒 Ich gehe jetzt zu ${s.name}`);
+    const go = el("button", "btn ghost small adv", `🛒 Ich gehe jetzt zu ${s.name}`);
     // Neuer Einkauf: was vom letzten Mal noch durchgestrichen dasteht, wandert in den Verlauf
     go.onclick = async () => {
       const old = itemsOf(s.id).filter(i => i.done);
@@ -738,7 +739,7 @@ function renderTripBar(s) {
     Object.assign(p, { href: url, target: "_blank", rel: "noopener" });
     row.appendChild(p);
   }
-  bar.appendChild(row);
+  if (url || !document.documentElement.classList.contains("simple")) bar.appendChild(row);
 }
 
 // Prospekte der bekannten Ketten (offizielle Seiten; Edeka/Rewe/dm/Rossmann haben keine allgemeine Prospektseite, dort die Angebote).
@@ -1969,7 +1970,7 @@ $("#bigText").onchange = e => { ls.set("ek.bigText", e.target.checked ? "1" : "0
 $("#keepAwake").onchange = e => { ls.set("ek.awake", e.target.checked ? "1" : "0"); wakeLock(!!S.current); };
 function applyBigText(on) { document.documentElement.classList.toggle("big", on); }
 // Einfacher Modus: blendet alles mit der Klasse "adv" aus (Läden bearbeiten, Ausgaben, Verlauf, Löschen …)
-$("#simpleMode").onchange = e => { ls.set("ek.simple", e.target.checked ? "1" : "0"); applySimple(e.target.checked); };
+$("#simpleMode").onchange = e => { ls.set("ek.simple", e.target.checked ? "1" : "0"); applySimple(e.target.checked); renderAll(); };
 function applySimple(on) { document.documentElement.classList.toggle("simple", on); }
 $("#leaveBtn").onclick = () => {
   if (!confirm("Auf diesem Gerät abmelden? Mit dem Code kommst du jederzeit wieder rein.")) return;

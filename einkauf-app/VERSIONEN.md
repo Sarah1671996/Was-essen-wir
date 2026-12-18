@@ -16,6 +16,9 @@ Die Firestore-Regeln bleiben, wie sie sind: Sie erlauben die neueren Felder nur 
 
 ## Versionen
 
+### Version 10 · 18.12.2026
+- Die Prospekt-Taste ist jetzt auch in der einfachen Ansicht da (vorher mit der Zeile „Ich gehe jetzt“ ausgeblendet).
+
 ### Version 9 · 18.12.2026
 - Was man ins Feld tippt, wird nicht mehr an Kommas aufgeteilt: „Salami 1,79 €“ bleibt ein Eintrag. Eingefügte Listen werden nur noch an Zeilen getrennt, beim Einsprechen nie an einem Komma in einer Zahl.
 
